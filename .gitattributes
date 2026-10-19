@@ -1,0 +1,9 @@
+# 统一换行符处理：仓库内部一律用 LF，Windows 检出时自动转 CRLF
+* text=auto eol=lf
+
+# 二进制文件不做换行符转换
+*.png binary
+*.jpg binary
+*.kra binary
+*.ttf binary
+*.woff2 binary
