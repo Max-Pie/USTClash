@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>USTClash: Battle of GPA</title>
+    <style>
+      /* 让画布在页面里居中，并给个深色背景 */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: #1a1a1f;
+        overflow: hidden;
+      }
+
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #game {
+        /* 关闭浏览器对画布的平滑处理，像素风时保持锐利 */
+        image-rendering: pixelated;
+        /* 加一点内阴影，看起来像一块屏幕 */
+        box-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      这就是整个游戏的"画布"。
+
+      width / height 用的是「像素」，它决定了画布内部的分辨率。
+      注意：这跟 CSS 里的显示大小是两回事——先别管，现在它们一样大。
+
+      960 x 540 正好是 16:9，是游戏里最常用的分辨率之一。
+    -->
+    <canvas id="game" width="960" height="540"></canvas>
+
+    <!--
+      Vite 的入口约定：这里引入的 .ts 文件会被 Vite 自动编译并注入。
+      type="module" 表示"按 ES 模块规则加载"，这样才能用 import。
+    -->
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
