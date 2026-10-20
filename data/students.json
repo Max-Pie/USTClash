@@ -1,0 +1,24 @@
+{
+  "$schema": "./students.schema.json",
+  "_comment": {
+    "用途": "学科（Major）的全部数据：游戏规则 + 美术映射。core 与 render 各取所需。",
+    "单位": {
+      "pxPerUnit": "1 u 对应的素材像素数。仅对 public/assets/students/ 下的素材成立。",
+      "u": "游戏世界单位。约定 1 u = 所有学科的 body 高度。",
+      "px": "SVG 素材自身的像素坐标（width/height 与 viewBox 一致）"
+    },
+    "字段归属": {
+      "config": "→ core 使用（游戏规则，单位 u / u·s^-1 / 秒）",
+      "sprite": "→ render 使用（美术映射，单位 px）"
+    },
+    "锚点约定": {
+      "anchor": "[x, y] 以素材左上角为原点、y 向下的像素坐标",
+      "含义": "该点对应角色的『脚底中点』，即 Player.pos",
+      "左右朝向": "各自独立标注，可不同"
+    }
+  },
+
+  "pxPerUnit": 251.056,
+
+  "students": {}
+}
