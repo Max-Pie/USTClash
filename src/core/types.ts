@@ -1,111 +1,78 @@
 /**
- * Shared type definitions for the core layer.
- *
- * This module is part of `core/` and must not import anything
- * browser-specific (DOM, canvas, window) or any render/input/net module.
- * It knows only about u (game units) and s (seconds), never pixels.
+ * This file is the definition of all kinds of types (interface) used
+ * in the core layer.
+ * 
+ * The core layer uses logical unit system.
+ * Length unit: `u`. 
+ * 1u is defined as the height of the player's body (without accessories). 
+ * Time unit: `s`.
+ * 1s is exactly 1 second in the physical world.
+ * The core layer does not depend on any device's frame rate, but uses 
+ * fixed physical time step `dt`. See `src\core\world.ts`.
+ * Mass unit: `g`.
+ * 1g is defined as the mass of a player (student) of any major.
  */
 
-// ============================================================
-// Vectors
-// ============================================================
+// ======================================================================
+// VECTOR ----export----> vect.ts
+// ======================================================================
 
-/**
- * A 2D vector.
- *
- * World coordinate system (see docs/Setting.md):
- *   - origin at the bottom-left of the world
- *   - +x points right
- *   - +y points up
- *   - gravity acts along -y
- *
- * This is the opposite of canvas screen space (origin top-left, +y down).
- * The conversion happens exactly once, in the render layer.
- */
-export interface Vec2 {
-  readonly x: number;
-  readonly y: number;
+/** 2D vector interface. */
+export interface vect {
+  x: number;
+  y: number;
 }
 
-// ============================================================
-// Input
-// ============================================================
+/** Zero vector constant. */
+export const ZERO: vect = { x: 0, y: 0 };
 
-/**
- * A single frame's input snapshot.
- *
- * This is a bundle of booleans, not a keyboard event. The input layer
- * is responsible for translating KeyDown/KeyUp into this shape; core
- * never sees a KeyboardEvent.
- */
-export interface PlayerInput {
-  readonly left: boolean;
-  readonly right: boolean;
-  readonly jump: boolean;
-}
+// ======================================================================
+// PLAYER ----export----> player.ts
+// ======================================================================
 
-/** No keys held. Used by tests, idle NPCs, and respawn grace periods. */
-export const EMPTY_INPUT: PlayerInput = {
-  left: false,
-  right: false,
-  jump: false,
-};
-
-// ============================================================
-// Configuration
-// ============================================================
-
-/**
- * Gameplay config for one player.
- *
- * Source: the `config` section of each major in data/students.json.
- * All values are in u and seconds, never pixels.
- */
+/** Player Configuration interface. */
 export interface PlayerConfig {
-  readonly hpMax: number;
+  readonly mass: number; /** Mass of the player, g. */
 
-  /** Collision box width, u. */
-  readonly bodyWidth: number;
+  readonly boxLength: number; /** Length of the player's hitting box, u. */
+  readonly boxHeight: number; /** Height of the player's hitting box, u. */
+  readonly boxOffset: number; /** Vertical offset of the box from anchor, u. */
+  
+  readonly hpMax: number; /** Maximum health points. */
+  
+  readonly moveVel: number; /** Maximum movement velocity, u/t. */
+  readonly moveAcl: number; /** Additional acceleration when starting, u/t^2. */
 
-  /** Collision box height, u. By convention this is always 1.0 (the definition of 1 u). */
-  readonly bodyHeight: number;
-
-  /** Maximum horizontal speed, u/s. */
-  readonly moveSpeed: number;
-
-  /**
-   * Horizontal acceleration, u/s^2.
-   * 0 means velocity is set directly (instant stop, "tight" feel).
-   * A positive value ramps velocity toward the target ("slippery" feel).
-   */
-  readonly moveAccel: number;
-
-  /** Allowed jump count. 1 = single jump, 2 = double jump. Not yet used. */
-  readonly jumpCount: number;
-
-  /** Initial jump velocity, u/s. Not yet used. */
-  readonly jumpVelocity: number;
+  readonly jumpVel: number; /** Jumping initial velocity, u/t. */
+  readonly jumpCnt: number; /** Maximum jump counts. */
+  readonly jumpRed: number; /** Reduction factor for 2nd-jump initial velocity. */
 }
 
-// ============================================================
-// Physics
-// ============================================================
+/** Player State interface. */
+export interface PlayerState {
+    /** 
+     * Direction the player is facing.
+     * `face` only decides the hitting box's vertical offset, never affects
+     * the sign of pos, vel or acl. The player can move left facing right. 
+     */
+    face: 'left' | 'right'; 
+    jump: number; /** Remaining jump counts. */
 
-/**
- * Global physics constants.
- *
- * Held by World and passed explicitly into every Player.step() call.
- * Nothing in core reads a global variable: the same input must always
- * produce the same output.
- */
-export interface PhysicsConfig {
-  /** Gravity acceleration, u/s^2. Negative means downward. */
-  readonly gravity: number;
+    pos: vect; /** Position of the player, (u, u). */
+    vel: vect; /** Velocity of the player, (u/t, u/t). */
+    acl: vect; /** Acceleration of the player, (u/t^2, u/t^2). */
 
-  /**
-   * Terminal falling speed, u/s. Must exist.
-   * Without it a falling entity can move further in one fixed step than
-   * the floor is thick, and tunnel straight through it.
-   */
-  readonly maxFallSpeed: number;
+    hp: number; /** Current health points of the player. */
+    life: number; /** Remaining lives of the player. */
+}
+
+// ======================================================================
+// MAP ----export----> map.ts
+// ======================================================================
+
+export interface PlatformConfig {
+    readonly loc: vect; /** Left-most position of the platform, (u, u). */
+    readonly length: number; /** Length of the platform, u. */
+
+    readonly friction: number; /** Friction acceleration, u/t^2. */
 }
