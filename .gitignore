@@ -21,3 +21,6 @@ __pycache__/
 
 # 美术临时导出
 *.tmp
+
+# Inkscape 自动备份（sketches.kra~ 这种）
+*.kra~
