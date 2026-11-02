@@ -1,124 +1,206 @@
 /**
- * A player (a student).
+ * This file implements a player's (a student's) basic physics.
  *
- * Part of `core/`: imports no browser API, reads no files, knows no image
- * paths and no pixels. It does not own a clock (dt comes from the caller)
- * and does not read global constants (physics comes from the caller).
- *
- * Everything here is plain numbers in u and s, plus the rules that
- * transform them. That is what lets it run headless in Node.
+ * The player knows nothing about the map, the camera or the keyboard.
+ * It receives an input snapshot, a gravity constant and a platform query,
+ * and advances its own state by one fixed step.
  */
 
-import type { PlayerConfig, PlayerInput, PhysicsConfig, Vec2 } from './types';
-import * as V from './vec2';
+import type {
+    PlatformConfig,
+    PlayerConfig,
+    PlayerInput,
+    PlayerState,
+    Vect,
+} from './types';
+
+/** Ask the arena which platform lies under a point. */
+export type PlatformQuery = (pos: Vect) => PlatformConfig | null;
+
+const sgn = (x: number): number => {
+    if (x === 0) { return 0; }
+    if (x > 0) { return 1; }
+    else {return -1;}
+}
+
+/** Restrict velocity in a range. */
+const clamp = (v: number, lo: number, hi: number): number =>
+    Math.min(Math.max(v, lo), hi);
+
+const brake = (lst: number, now: number): number =>
+    sgn(lst) * sgn(now) < 0 ? 0 : now;
 
 export class Player {
-  // ------------------------------------------------------------
-  // Mutable state
-  // ------------------------------------------------------------
+    readonly config: PlayerConfig;
+    readonly state: PlayerState;
 
-  /** Position of the feet (bottom-center) in world space, u. */
-  pos: Vec2;
+    private upHeld: boolean;
+    private downHeld: boolean;
 
-  /** Velocity, u/s. */
-  vel: Vec2;
+    constructor(config: PlayerConfig) {
+        this.config = config;
+        this.state = {
+            face: 'right',
+            jump: config.jumpCnt,
 
-  /** Facing direction: 1 = right, -1 = left. The render layer picks the sprite. */
-  facing: 1 | -1;
+            pos: { x: config.spawn.x, y: config.spawn.y },
+            vel: { x: 0, y: 0 },
 
-  /** Current health. */
-  hp: number;
-
-  /** Whether the player was standing on ground at the end of the last step. */
-  onGround: boolean;
-
-  /** Jumps remaining before touching ground again. */
-  jumpsLeft: number;
-
-  // ------------------------------------------------------------
-  // Immutable config
-  // ------------------------------------------------------------
-
-  readonly config: PlayerConfig;
-
-  constructor(config: PlayerConfig, spawn: Vec2) {
-    this.config = config;
-    this.pos = spawn;
-    this.vel = V.ZERO;
-    this.facing = 1;
-    this.hp = config.hpMax;
-    this.onGround = false;
-    this.jumpsLeft = config.jumpCount;
-  }
-
-  /**
-   * Advance one fixed time step.
-   *
-   * @param dt fixed step length in seconds; the caller always passes 1/60
-   * @param input the input snapshot for this step
-   * @param physics global physics constants
-   * @param groundY height of the ground, u. Temporary flat-ground model;
-   *                will become per-platform collision resolution later.
-   */
-  step(dt: number, input: PlayerInput, physics: PhysicsConfig, groundY: number): void {
-    this.applyHorizontal(input, dt);
-    this.applyGravity(dt, physics);
-    this.integrate(dt);
-    this.resolveGround(groundY);
-  }
-
-  /** Horizontal movement. moveAccel selects between instant and ramped response. */
-  private applyHorizontal(input: PlayerInput, dt: number): void {
-    // Opposing keys cancel out and yield a target of 0.
-    let targetVx = 0;
-    if (input.left) targetVx -= this.config.moveSpeed;
-    if (input.right) targetVx += this.config.moveSpeed;
-
-    let nextVx: number;
-    if (this.config.moveAccel > 0) {
-      const diff = targetVx - this.vel.x;
-      const maxDelta = this.config.moveAccel * dt;
-      const delta = Math.max(-maxDelta, Math.min(maxDelta, diff));
-      nextVx = this.vel.x + delta;
-    } else {
-      nextVx = targetVx;
+            hp: config.hpMax,
+            life: config.lifeMax,
+            support: null
+        };
+        this.upHeld = false;
+        this.downHeld = false;
     }
 
-    // Vec2 fields are readonly, so replace the whole vector.
-    this.vel = V.vec2(nextVx, this.vel.y);
-
-    // Only flip facing on an unambiguous direction, so releasing the keys
-    // (velocity returning to 0) does not make the sprite flicker.
-    if (input.right && !input.left) this.facing = 1;
-    else if (input.left && !input.right) this.facing = -1;
-  }
-
-  /** Gravity, clamped to the terminal falling speed. */
-  private applyGravity(dt: number, physics: PhysicsConfig): void {
-    let vy = this.vel.y + physics.gravity * dt;
-
-    // Gravity is negative, so "too small" means "falling too fast".
-    if (vy < -physics.maxFallSpeed) {
-      vy = -physics.maxFallSpeed;
+    /** Advance one fixed step. Order matters: x first, y last. */
+    step(
+        dt: number,
+        input: PlayerInput, 
+        gravity: number, 
+        query: PlatformQuery
+    ): void {
+        this.stepHorizontal(dt, input);
+        this.stepVertical(dt, input, gravity, query);
     }
 
-    this.vel = V.vec2(this.vel.x, vy);
-  }
+    private stepHorizontal(dt: number, input: PlayerInput): void {
+        const cfg = this.config;
+        const st = this.state;
 
-  /** Integrate position: pos += vel * dt */
-  private integrate(dt: number): void {
-    this.pos = V.add(this.pos, V.scale(this.vel, dt));
-  }
+        const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        if (dir !== 0) st.face = dir > 0 ? 'right' : 'left';
 
-  /** Flat-ground collision. Will be replaced by AABB resolution over platforms. */
-  private resolveGround(groundY: number): void {
-    if (this.pos.y <= groundY) {
-      this.pos = V.vec2(this.pos.x, groundY);
-      this.vel = V.vec2(this.vel.x, 0);
-      this.onGround = true;
-      this.jumpsLeft = this.config.jumpCount;
-    } else {
-      this.onGround = false;
+        // Speed above moveVel can only come from knockback. While over the
+        // limit the player cannot add speed UP by walking, and no clamp applies.
+        const over = Math.abs(st.vel.x) > cfg.moveVel;
+
+        let ax = over && dir * st.vel.x > 0 ? 0 : dir * cfg.moveAcl;
+        if (st.support) ax += -sgn(st.vel.x) * st.support.friction;
+
+        const next = st.vel.x + ax * dt;
+        st.vel.x = 
+            brake(st.vel.x, over ? next : clamp(next, -cfg.moveVel, cfg.moveVel));
+        st.pos.x += st.vel.x * dt;
     }
-  }
+
+    private stepVertical(
+        dt: number, 
+        input: PlayerInput, 
+        gravity: number, 
+        query: PlatformQuery
+    ): void {
+
+        if (this.stepJump(dt, input, gravity)) { return; }
+        if (this.stepFall(dt, input, gravity)) { return; }
+
+        const cfg = this.config;
+        const st = this.state;
+        if (
+            st.support && 
+            st.support.xL <= st.pos.x &&
+            st.support.xR >= st.pos.x
+        ) { return; }
+
+        const platform = query(st.pos);
+
+        const ay = -gravity;
+        st.vel.y = Math.max(st.vel.y + ay * dt, -cfg.fallVel);
+        st.pos.y += st.vel.y * dt;
+        
+        if (platform && st.pos.y <= platform.yTop) {
+            st.pos.y = platform.yTop;
+            st.vel.y = 0;
+            st.jump = cfg.jumpCnt;
+            st.support = platform;
+        }
+    }
+
+    /** If an event leagaly trigers a jump, start it and return true. */
+    private stepJump(
+        dt: number, 
+        input: PlayerInput, 
+        gravity: number
+    ): boolean {
+        if (input.up && this.upHeld) { return false; }
+
+        if (input.up) { this.upHeld = true; }
+        else { this.upHeld = false; }
+
+        if (!input.up || this.state.jump <= 0) { return false; }
+
+        const used = this.config.jumpCnt - this.state.jump;
+        const mul = this.config.jumpRed;
+
+        this.state.vel.y = this.config.jumpVel * (mul ** used) - gravity * dt;
+        this.state.pos.y += this.state.vel.y * dt;
+        this.state.jump -= 1;
+        this.state.support = null;
+        
+        return true;
+    }
+
+    /** If an event leagaly trigers a fall, start it and return true. */
+    private stepFall(
+        dt: number, 
+        input: PlayerInput, 
+        gravity: number
+    ): boolean {
+        if (input.down && this.downHeld) { return false; }
+
+        if (input.down) { this.downHeld = true; }
+        else { this.downHeld = false; }
+
+        if (!this.state.support) { return false; }
+        if (
+            !input.down && 
+            this.state.support.xL <= this.state.pos.x && 
+            this.state.support.xR >= this.state.pos.x
+        ) { return false; }
+        
+        this.state.vel.y = -gravity * dt;
+        this.state.pos.y += this.state.vel.y * dt;
+        this.state.support = null;
+        
+        return true;
+    }
+
+    /**
+     * Put the player back on the spawn point, fully healed and motionless.
+     *
+     * It does not touch `life`: spending a life is the game's decision, not
+     * the player's. Frame-edge flags are cleared too, so a key still held from
+     * before the respawn does not fire an immediate jump.
+     */
+    respawn(): void {
+        const cfg = this.config;
+        const st = this.state;
+
+        st.pos.x = cfg.spawn.x;
+        st.pos.y = cfg.spawn.y;
+
+        st.vel.x = 0;
+        st.vel.y = 0;
+
+        st.hp = cfg.hpMax;
+        st.jump = cfg.jumpCnt;
+        st.support = null;
+
+        this.upHeld = false;
+        this.downHeld = false;
+    }
+
+    /** 
+     * Apply damage and knockback. Called by the world, never by the player. 
+     * ATTENTION: damage applies instantly, but its positional effect can't 
+     * be seen until the next step.
+     */
+    hurt(damage: number, knockback: Vect): void {
+        this.state.hp -= damage;
+        this.state.vel.x += knockback.x;
+        this.state.vel.y += knockback.y;
+
+        if (this.state.support && this.state.vel.y) this.state.support = null;
+    }
 }

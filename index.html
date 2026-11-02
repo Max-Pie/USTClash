@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>USTClash: Battle of GPA</title>
     <style>
-      /* 让画布在页面里居中，并给个深色背景 */
+      /* Paint the page dark and keep it from scrolling. */
       html,
       body {
         margin: 0;
@@ -15,27 +15,40 @@
         overflow: hidden;
       }
 
+      /* Center the canvas in the viewport. */
       body {
         display: flex;
         align-items: center;
         justify-content: center;
       }
+
+      /*
+        Fit the canvas to the window without changing its shape.
+        Whichever limit is hit first wins, so the 16:9 ratio is exact and
+        nothing is ever cropped. The browser scales the 1280x720 backing
+        store up or down to whatever size this resolves to.
+      */
+      #game {
+        display: block;
+        width: min(100vw, calc(100vh * 16 / 9));
+        height: min(100vh, calc(100vw * 9 / 16));
+      }
     </style>
   </head>
   <body>
     <!--
-      这就是整个游戏的"画布"。
+      The game canvas.
 
-      width / height 用的是「像素」，它决定了画布内部的分辨率。
-      注意：这跟 CSS 里的显示大小是两回事——先别管，现在它们一样大。
-
-      960 x 540 正好是 16:9，是游戏里最常用的分辨率之一。
+      1280 x 720 is the internal resolution. It is 16:9, and the map covers
+      exactly 32 x 18 units, so one unit is 40 pixels here. Game logic never
+      sees these numbers: it works in units u, and the conversion lives in the
+      render layer only.
     -->
-    <canvas id="game" width="960" height="540"></canvas>
+    <canvas id="game" width="1280" height="720"></canvas>
 
     <!--
-      Vite 的入口约定：这里引入的 .ts 文件会被 Vite 自动编译并注入。
-      type="module" 表示"按 ES 模块规则加载"，这样才能用 import。
+      Vite entry point. The .ts file is compiled on the fly; type="module" is
+      what makes import/export work in the browser.
     -->
     <script type="module" src="/src/main.ts"></script>
   </body>
