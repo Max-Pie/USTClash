@@ -1,7 +1,7 @@
 # AGENTS.md
 
 > **本文件是 AI 助手在本仓库的唯一入口约定，也是唯一真源。**
-> 原 `docs/AGENT.md` 的内容已全部合并到这里，只留了一个重定向页。
+> 原 `docs/AGENT.md` 的内容已全部合并到这里（该重定向页已于 2026-11 删除）。
 > 修改约定时**只改这份文件**，不要在别处再写一份。
 
 ---
@@ -90,8 +90,11 @@
 | 目录 | 职责 | 依赖规则 |
 | --- | --- | --- |
 | `src/core/` | 纯逻辑（物理、碰撞、状态），零浏览器依赖 | 不 import 任何上层 |
+| `src/core/projs/` | 每种弹丸一个文件（bullet / shuriken / dumb / homing / bomb） | 只实现 `core/proj.ts` 的契约 |
 | `src/render/` | 只画，只**读**状态 | 可依赖 core，绝不改 core 状态 |
 | `src/input/` | 只把键盘翻译成输入快照 | 产出 core 认识的类型 |
+| `src/data/` | 把 `data/*.json` 读成类型化对象并逐字段校验 | 只依赖 `core` 的类型 |
+| `data/` | **人填的数据**：世界 / 美术锚点 / 武器 / 人物 | 纯数据，不含逻辑 |
 | `src/main.ts` | 串联 + 固定步长主循环 | 唯一同时碰三层的文件 |
 
 技术栈与编译约束：
@@ -111,12 +114,13 @@
 
 | 文件 | 作用 | 状态 |
 | --- | --- | --- |
-| `docs/Design.md` | 游戏策划案（设定 + 需求分析） | ✅ 已有 |
-| `docs/Setting.md` | 具体设定（地图/学科/武器/技能数值） | 🔶 骨架已建，待填数值 |
-| `docs/Architecture.md` | 架构设计与技术决策记录（ADR） | 🔶 仅写完第一节 |
-| `docs/thinkings.md` | 推导与公式草稿 | 🔶 随时补充 |
+| `docs/thinkings.md` | 推导与公式草稿（目前最完整的一份） | 🔶 随时补充 |
 | `README.md` | 项目门面：如何运行、如何开发 | ⬜ 待补 |
 | `AGENTS.md` | 本文件：协作约定（唯一真源） | ✅ 已有 |
+
+**已移除（2026-11，有意为之）：** `docs/Design.md`（策划案）、`docs/Setting.md`（数值设定）、
+`docs/Architecture.md`（架构文档）、`docs/AGENT.md`（重定向页）。
+前两份计划等核心机制稳定后再写；**不要把已删除的文档当成仍然存在的依据**。
 
 > `docs/` 里的文档**暂不随代码同步更新**，等核心机制稳定后一次性重写，
 > 避免改两遍、也避免文档与实现互相矛盾。
@@ -127,21 +131,26 @@
 
 ### 6.1 目录
 
-`source/` 现只放 Inkscape 工程文件（`sketches.kra`），**不再是交付素材的位置**。
+`source/` 现只放 Inkscape 工程文件（角色 `sketches.kra`、地图 `teaching building 5.kra`），
+**不再是交付素材的位置**。
 交付素材全部在：
 
 ```
 public/assets/students/<ABBR>/<ABBR>.{left,right}.svg   ← 角色本体，每个朝向一张
-public/assets/students/<ABBR>/<weapon>.svg              ← 武器 / 弹体
+public/assets/students/<ABBR>/<weapon>*.svg             ← 武器 / 弹体（是否分朝向见下）
 ```
+
+**弹体命名还不统一（现状记录，非约定）**：PHY 的子弹按朝向分成 `bullet.left.svg` /
+`bullet.right.svg`；CHM 的 `bomb.svg`、`shuriken.svg` 与 CS 的 `dumb-rocket.svg`、
+`homing-rocket.svg` 都只有单张。渲染层该按哪种规则取图，**尚未定案**。
 
 实测清单（宽×高，px @ 96dpi，等于各 SVG 的 width/height 与 viewBox）：
 
 | 学科 | left | right | 武器 / 弹体 |
 | --- | --- | --- | --- |
-| PHY | 306.05 × 321.46 | 302.90 × 317.68 | bullet 112.03 × 17.73 |
+| PHY | 306.05 × 321.46 | 302.90 × 317.68 | bullet.left / bullet.right，各 112.03 × 17.73 |
 | CHM | 324.91 × 307.28 | 324.91 × 309.30 | bomb 234.78 × 177.53；shuriken 81.74 × 86.50 |
-| CS | 364.32 × 293.12 | 364.32 × 299.42 | dumb-rocket 48.16 × 63.65；homing-rocket 48.16 × 63.65 |
+| CS | 364.32 × 293.12 | 364.32 × 299.42 | dumb-rocket 97.72 × 100.24；homing-rocket 97.72 × 100.24 |
 
 ### 6.2 三条必须记住的事实
 
@@ -152,23 +161,45 @@ public/assets/students/<ABBR>/<weapon>.svg              ← 武器 / 弹体
 3. **所有学科 body 尺寸相同**：`168.176 × 251.056 px`。据此定义 `1 u = 251.056 px`，
    body 的逻辑尺寸为 **`0.6698744 u × 1 u`**（半宽 `0.3349372`，半高 `0.5`）。
 
-派生常数（960 × 540 px 画布）：`MAP_W = 3.8238481 u`，`MAP_H = 2.1509145 u`，
-缩放因子 `λ = 251.056`。注意 λ 数值上等于 `pxPerUnit`，是因为画布恰好是地图像素的 1:1；
-一旦窗口尺寸变化，λ 必须按 `disp_px / map_u` 重算（见 `docs/thinkings.md` 式 (2)）。
+**派生常数（当前实现，2026-11；旧版本写的"960×540 画布、λ = 251.056、恰好 1:1"已作废）：**
+
+- 地图尺寸是 core 的**独立常量**，不从素材推出来（依据 `docs/thinkings.md` 第 2 条）：
+  `MAP_W = 16 u`、`MAP_H = 9 u`（见 `src/main.ts`）。
+- 画布 backing store **跟随窗口**：`canvas.width = round(cssWidth × devicePixelRatio)`，
+  高度按 16:9 推出（`fitCanvas` in `src/main.ts`），窗口一变就重建 `Camera`。
+  这样浏览器不再放大一块小画布，画面不会发糊。
+- 因此 **λ 是运行期变量**：`λ = canvas.width / MAP_W`（device px / u）。
+  `index.html` 里的 1280 × 720 只是首帧之前的默认值。举例：窗口 CSS 宽 1920、
+  系统缩放 125% → `canvas.width = 2400`、`λ = 150`，角色身高 150 device px。
+- **λ ≠ pxPerUnit**：`spriteScale = λ / pxPerUnit`，素材按约 0.3~0.6 倍绘制，
+  具体倍数随窗口大小变化。
 
 ### 6.3 锚点
 
-单位 px，原点在**素材左上角**、y 向下。锚点是该图对应的「脚底中点」，即 `Player.pos`。
+单位 px，原点在**素材左上角**、y 向下。角色锚点是该图对应的「脚底中点」，即 `Player.pos`。
+素材是按图形边界裁剪的，脚底贴着画布下边缘，所以**锚点的 y 等于该图的 `height`**。
+
+**数值只存在一处：** `data/art.json`，不再在这里抄第二份（避免两处漂移）。
+- `students.<ID>.anchor.{left,right}`：左右各一份实测坐标。
+- `projs.<kind>.anchor`：可以写规则 `"centre"` / `"tip"`（由素材尺寸算出），
+  也可以写实测坐标 `[x, y]`（两个朝向共用），或 `{ "left": [...], "right": [...] }`。
+  当美术的**视觉中心不等于包围盒中心**时才需要实测坐标（例如 TNT 的锚点在苯环中央）。
+
+**当前实测值**（与 `data/art.json` 一致）：
 
 | 学科 | right (x, y) | left (x, y) |
 | --- | --- | --- |
-| PHY | (83.61, 308.56) | (217.08, 311.48) |
-| CHM | (148.74, 300.25) | (174.84, 297.94) |
-| CS | (61.87, 289.74) | (298.75, 283.02) |
+| PHY | (83.61, 317.68) | (217.08, 321.46) |
+| CHM | (148.74, 309.30) | (174.84, 307.28) |
+| CS | (61.87, 299.42) | (298.75, 293.12) |
 
 ### 6.4 已知待处理
 
-- `docs/thinkings.md` 公式 (1) 里的 `251.26` 是笔误，应为 `251.056`。
-- `docs/thinkings.md` 把画幅写成 `(disp_width px, disp_height u)`，后一项应为 `px`。
-- `data/students.json` 的 `"$schema": "./students.schema.json"` 指向的文件并不存在，
-  且 `students` 仍是空对象。
+- `data/*.json` 没有 JSON Schema：字段靠 `src/data/parse.ts` 在启动时校验，
+  报错会指出具体路径。想要编辑器补全就得另写 schema。
+- 弹体素材的命名规则（是否分 left/right）尚未定案，见 6.1。
+
+### 6.5 已确认的设计决定（别再当成 bug）
+
+- **地面也是单向板**：站在地面上按 ↓ 会从地面穿下去，一路掉到 `deathY` 摔死。
+  这是**有意为之**，不是漏了实心碰撞。

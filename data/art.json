@@ -1,0 +1,75 @@
+{
+  "_comment": {
+    "purpose": "所有无法从素材本身推导出来的美术信息：脚底锚点、弹体锚点规则、绘制模式、静止偏角。",
+    "units": "px @ 96dpi，原点在素材左上角，y 向下。",
+    "sizes": "尺寸不在这里 —— 加载时直接读每个 SVG 的 naturalWidth / naturalHeight。",
+    "students.art": "public/assets/students/ 下的相对路径（不含 .left/.right.svg）。",
+    "projs.art": "同上；单张图直接写字符串，分朝向写成 { left, right }。",
+    "projs.anchor": "centre = 素材中心；tip = 前进方向的尖端（右向图取右缘，左向图取左缘）。",
+    "projs.mode": "flip = 按朝向换图、不旋转；rotate = 绕锚点旋转。",
+    "projs.baseAngleDeg": "美术静止朝向相对 +x 的偏角，单位度，正 = 逆时针。",
+    "projs.exhaust": "可选尾气的外观：radius 刚生成时的外半径（u，之后随年龄缩到 0）；fill 填充色、stroke 描边色、strokeWidth 描边宽度（u）。发射节奏（每多久一团、活多久）在 weapons.json 的 puff 里。"
+  },
+
+  "pxPerUnit": 251.056,
+
+  "students": {
+    "PHY": {
+      "art": "PHY/PHY",
+      "anchor": { "right": [83.61, 317.68054], "left": [217.08, 321.4617] }
+    },
+    "CHM": {
+      "art": "CHM/CHM",
+      "anchor": { "right": [148.74, 309.29516], "left": [174.84, 307.27908] }
+    },
+    "CS": {
+      "art": "CS/CS",
+      "anchor": { "right": [61.87, 299.42422], "left": [298.75, 293.12088] }
+    }
+  },
+
+  "projs": {
+    "bullet": {
+      "art": { "right": "PHY/bullet.right", "left": "PHY/bullet.left" },
+      "anchor": "tip",
+      "mode": "flip",
+      "baseAngleDeg": 0
+    },
+    "shuriken": {
+      "art": "CHM/shuriken",
+      "anchor": "centre",
+      "mode": "rotate",
+      "baseAngleDeg": 0
+    },
+    "dumb-rocket": {
+      "art": "CS/dumb-rocket",
+      "anchor": "centre",
+      "mode": "rotate",
+      "baseAngleDeg": 0,
+      "exhaust": { 
+        "radius": 0.12, 
+        "fill": "#f4f4f4", 
+        "stroke": "#8a8a8a", 
+        "strokeWidth": 0.05 
+      }
+    },
+    "homing-rocket": {
+      "art": "CS/homing-rocket",
+      "anchor": "centre",
+      "mode": "rotate",
+      "baseAngleDeg": 0,
+      "exhaust": { 
+        "radius": 0.12, 
+        "fill": "#f4f4f4", 
+        "stroke": "#8a8a8a", 
+        "strokeWidth": 0.05 
+      }
+    },
+    "bomb": {
+      "art": "CHM/bomb",
+      "anchor": [109.243, 78.295],
+      "mode": "rotate",
+      "baseAngleDeg": 0
+    }
+  }
+}

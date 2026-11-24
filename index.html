@@ -25,8 +25,9 @@
       /*
         Fit the canvas to the window without changing its shape.
         Whichever limit is hit first wins, so the 16:9 ratio is exact and
-        nothing is ever cropped. The browser scales the 1280x720 backing
-        store up or down to whatever size this resolves to.
+        nothing is ever cropped. The backing store is then sized to match this
+        box in real device pixels by fitCanvas() in src/main.ts, so the bitmap
+        is never upscaled and the picture stays sharp.
       */
       #game {
         display: block;
@@ -39,10 +40,11 @@
     <!--
       The game canvas.
 
-      1280 x 720 is the internal resolution. It is 16:9, and the map covers
-      exactly 32 x 18 units, so one unit is 40 pixels here. Game logic never
-      sees these numbers: it works in units u, and the conversion lives in the
-      render layer only.
+      The 1280 x 720 here only sets a sane default before the first frame:
+      fitCanvas() in src/main.ts resizes the backing store to the window in
+      device pixels, and one unit then maps to canvas.width / 16 pixels. Game
+      logic never sees these numbers: it works in units u, and the conversion
+      lives in the render layer only.
     -->
     <canvas id="game" width="1280" height="720"></canvas>
 

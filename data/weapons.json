@@ -1,0 +1,135 @@
+{
+  "_comment": {
+    "purpose": "每一把武器的全部数值。kind 决定用哪个弹丸类去实现它（代码里那张表）。",
+    "units": "长度 u、速度 u/s、加速度 u/s^2、时间 s。二维向量写成 [x, y]。",
+    "facing": "所有向量只描述『朝右』的情形；朝左时由代码镜像。",
+    "box": "offset = 命中盒中心相对锚点；half = 命中盒半宽半高。",
+    "orient": "flip = 美术按朝向换图；rotate = 美术朝速度方向转。",
+    "spin": "rad/s。恒定转速的武器（手里剑）直接用它；会衰减的（箱子）用它当起始值。",
+    "selfDamage": "0 = 永不伤及投掷者；>0 = 允许自伤且用这个数值。",
+    "tuning": "只有特定 kind 才有的额外参数（制导 / 爆炸）",
+    "puff": "飞行时留下的烟：interval 每多少秒生一团、life 每团活多少秒（从生成开始缩小到消失）、tailOffset 在尾部多远处出生（u）。null = 不留烟。外观（半径、颜色）在 art.json 的 exhaust 里。"
+  },
+
+  "weapons": {
+    "vecblt": {
+      "kind": "bullet",
+      "config": {
+        "birth": [0.5549, 0.55],
+        "box": { "offset": [0, 0], "half": [0.22, 0.035] },
+        "orient": "flip",
+        "spin": 0,
+        "auto": true,
+        "projVel": 10,
+        "accel": [0, 0],
+        "magazine": 40,
+        "interval": 0.24,
+        "reload": 1.2,
+        "recoil": [0, 0],
+        "selfDamage": 0,
+        "knockback": [4, 1],
+        "damage": 10,
+        "puff": null
+      }
+    },
+
+    "benzene": {
+      "kind": "shuriken",
+      "config": {
+        "birth": [0.5349, 0.55],
+        "box": { "offset": [0, 0], "half": [0.1628, 0.1723] },
+        "orient": "flip",
+        "spin": 12,
+        "auto": false,
+        "projVel": 15,
+        "accel": [-15, 0],
+        "magazine": 1,
+        "interval": 0,
+        "reload": 0.6,
+        "recoil": [0, 0],
+        "selfDamage": 0,
+        "knockback": [1.5, 0],
+        "damage": 17,
+        "puff": null
+      }
+    },
+
+    "dumb": {
+      "kind": "dumb-rocket",
+      "config": {
+        "birth": [0.5849, 0.55],
+        "box": { "offset": [0, 0], "half": [0.1946, 0.1996] },
+        "orient": "rotate",
+        "spin": 0,
+        "auto": false,
+        "projVel": 8,
+        "accel": [0, 0],
+        "magazine": 1,
+        "interval": 0,
+        "reload": 1,
+        "recoil": [0, 0],
+        "selfDamage": 0,
+        "knockback": [4, 1.5],
+        "damage": 9,
+        "puff": { "interval": 0.1, "life": 0.8, "tailOffset": 0.2 }
+      }
+    },
+
+    "homer": {
+      "kind": "homing-rocket",
+      "config": {
+        "birth": [0.5849, 0.55],
+        "box": { "offset": [0, 0], "half": [0.1946, 0.1996] },
+        "orient": "rotate",
+        "spin": 0,
+        "auto": false,
+        "projVel": 5,
+        "accel": [0, 0],
+        "magazine": 2,
+        "interval": 0.3,
+        "reload": 4,
+        "recoil": [0, 0],
+        "selfDamage": 0,
+        "knockback": [6, 2],
+        "damage": 30,
+        "puff": { "interval": 0.1, "life": 0.8, "tailOffset": 0.2 }
+      },
+      "tuning": {
+        "bufferTime": 0.3,
+        "guideTime": 1.5,
+        "maxTurnDeg": 5
+      }
+    },
+
+    "tnt": {
+      "kind": "bomb",
+      "config": {
+        "birth": [0.6349, 0.7],
+        "box": { "offset": [0, 0], "half": [0.1692, 0.1692] },
+        "orient": "flip",
+        "spin": 12,
+        "auto": false,
+        "projVel": 6,
+        "accel": [0, 0],
+        "magazine": 1,
+        "interval": 0,
+        "reload": 4,
+        "recoil": [0, 0],
+        "selfDamage": 10,
+        "knockback": [6, 3],
+        "damage": 60,
+        "puff": null
+      },
+      "tuning": {
+        "launchVy": 3,
+        "fuseTime": 1.6,
+        "blastRadius": 2,
+        "blastTime": 0.25,
+        "restitution": 0.5,
+        "bounceDamp": 0.6,
+        "spinSlowdown": 8,
+        "bounceSpin": 0.7
+      }
+    }
+  }
+}

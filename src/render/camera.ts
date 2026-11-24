@@ -3,21 +3,22 @@
  *
  * Two ratios are involved and they are NOT the same thing:
  *   - pxPerUnit: how many sprite pixels one unit was drawn as (Inkscape, 96 dpi)
- *   - lambda:    how many screen pixels one unit occupies on the canvas
+ *   - lambda:    how many DEVICE pixels one unit occupies on the canvas
  *
- * Today lambda == pxPerUnit, so sprites are drawn 1:1 and nothing is rescaled.
- * Once the canvas fits itself to the window, only lambda changes, and every
- * sprite scales by lambda / pxPerUnit without touching any other file.
+ * lambda is derived from the window (see `fitCanvas` in main.ts), so it changes
+ * whenever the window does. That is why a Camera is rebuilt on resize instead
+ * of being mutated: everything downstream only scales by lambda / pxPerUnit,
+ * so nothing else has to know the window moved.
  *
  * The y flip also lives here, and nowhere else: the game puts the origin at
  * the bottom-left with y up, the canvas puts it at the top-left with y down.
  */
 export class Camera {
-    /** Screen pixels per game unit. */
+    /** Device pixels per game unit. */
     readonly lambda: number;
     /** Sprite pixels per game unit, as defined by the art. */
     readonly pxPerUnit: number;
-    /** Canvas height in screen pixels, needed for the y flip. */
+    /** Canvas height in device pixels, needed for the y flip. */
     private readonly heightPx: number;
 
     constructor(lambda: number, heightPx: number, pxPerUnit: number) {

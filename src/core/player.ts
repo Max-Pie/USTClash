@@ -48,6 +48,7 @@ export class Player {
 
             hp: config.hpMax,
             life: config.lifeMax,
+            hurtAge: 1,
             support: null
         };
         this.upHeld = false;
@@ -61,6 +62,9 @@ export class Player {
         gravity: number, 
         query: PlatformQuery
     ): void {
+        // Pure bookkeeping for the renderer: how long ago was the last hit.
+        this.state.hurtAge = Math.min(1, this.state.hurtAge + dt);
+
         this.stepHorizontal(dt, input);
         this.stepVertical(dt, input, gravity, query);
     }
@@ -183,9 +187,10 @@ export class Player {
         st.vel.x = 0;
         st.vel.y = 0;
 
-        st.hp = cfg.hpMax;
+        st.hp = cfg.hpMax; /** Full heal, or the death check fires again. */
         st.jump = cfg.jumpCnt;
         st.support = null;
+        st.hurtAge = 1; /** Fresh body, no flash left over. */
 
         this.upHeld = false;
         this.downHeld = false;
@@ -198,6 +203,7 @@ export class Player {
      */
     hurt(damage: number, knockback: Vect): void {
         this.state.hp -= damage;
+        this.state.hurtAge = 0;
         this.state.vel.x += knockback.x;
         this.state.vel.y += knockback.y;
 

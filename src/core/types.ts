@@ -8,8 +8,11 @@
  * Time unit: `s`.
  * 1s is exactly 1 second in the physical world.
  * The core layer does not depend on any device's frame rate, but uses 
- * fixed physical time step `dt`. See `src\core\world.ts`.
+ * fixed physical time step `dt`. See `src\core\game.ts`.
  */
+
+import type { Player } from './player';
+import type { Proj } from './proj';
 
 
 
@@ -41,7 +44,6 @@ export interface Hitbox {
     readonly offset: Vect; /** The center of the box from the anchor point. */
     readonly half: Vect; /** Half the diagonal vector of the box. */
 }
-
 
 
 
@@ -93,6 +95,13 @@ export interface PlayerConfig {
     readonly fallVel: number; /** Maximum falling velocity, u/s. */
 
     readonly key: KeyBinding; /** Player's key binding. */
+
+    /**
+     * The two attack slots. `null` means the slot exists but no weapon has
+     * been decided for it yet.
+     */
+    readonly primary: WeaponSpec | null;
+    readonly secondary: WeaponSpec | null;
 }
 
 /** Player State interface. */
@@ -110,6 +119,12 @@ export interface PlayerState {
 
     hp: number; /** Current health points of the player. */
     life: number; /** Remaining lives of the player. */
+
+    /**
+     * Seconds since this player last took damage, capped at 1.
+     * Presentation reads it to flash the sprite; game rules never look at it.
+     */
+    hurtAge: number;
 
     /** Platform the player stands on, or null in the air. */
     support: PlatformConfig | null;
@@ -135,19 +150,134 @@ export interface PlatformConfig {
 
 
 
+/**
+ * A factory that builds the projs of ONE shot.
+ *
+ * A Weapon calls this when its timers allow a shot. It returns a list because
+ * one key press can put several things in flight (CS launches three rockets in
+ * a fan), and the caller should not have to care.
+ */
+export type ProjSpawner = (owner: Player, dir: 1 | -1) => readonly Proj[];
+
+/**
+ * One attack slot: the weapon's numbers plus the code that builds its projs.
+ *
+ * Split on purpose: `config` is plain data and will move to `data/*.json`,
+ * while `spawn` is a function and never can.
+ */
+export interface WeaponSpec {
+    readonly config: WeaponConfig;
+    readonly spawn: ProjSpawner;
+}
+
+
+
 // ======================================================================
-// WEAPON ----export----> weapon.ts
+// WEAPON ----export----> proj.ts, projs/*.ts, weapon.ts
 // ======================================================================
+
+/**
+ * How a projectile's art follows its travel direction. A 'flip' proj only has
+ * left and right facings (a bullet, a shuriken); a 'rotate' proj turns freely
+ * to any angle (a rocket). This is a property of the WEAPON KIND, because it
+ * is decided by what the art looks like, not by the projectile's physics.
+ */
+export type Orient = 'flip' | 'rotate';
+
+/**
+ * Timing of the smoke a proj leaves behind.
+ *
+ * Cosmetic, but it lives here rather than in the art data because "one puff
+ * every N seconds" is a fixed-step notion: the emitter ticks with the
+ * simulation, never with the screen. What a puff LOOKS like - its radius and
+ * colours - stays in `data/art.json`.
+ */
+export interface PuffConfig {
+    /** Seconds between two puffs, fixed-step time. */
+    readonly interval: number;
+
+    /** Seconds one puff lives, shrinking from full size to nothing. */
+    readonly life: number;
+
+    /** How far behind the nose a puff is born, u. */
+    readonly tailOffset: number;
+}
 
 export interface WeaponConfig {
-    readonly box: Hitbox; /** Hitting box of the weapon. */
+    /** 
+     * Vector of the weapon anchor from the corresponding player's 
+     * anchor at the weapon's birth. Every config describes the RIGHT-facing
+     * case only; mirroring to the left happens in exactly one place (the
+     * Proj construction), never here. (u, u).
+     */
+    readonly birth: Vect; 
+    readonly box: Hitbox; /** Hitting box of the weapon (when facing right). */
 
-    readonly projectileVel: number; /** Maximum projectile velocity, u/s. */
+    readonly orient: Orient; /** How the art follows the travel direction. */
 
+    /**
+     * How fast the proj's art spins about its anchor, rad/s. 0 = never turns.
+     * Some kinds treat it as a STARTING rate and let it decay (the crate);
+     * others spin at that rate for as long as they live (the shuriken).
+     */
+    readonly spin: number;
+
+    readonly projVel: number; /** Speed given to the proj at birth, u/s. */
+
+    /** Constant acceleration in flight, u/s^2. Described facing right. */
+    readonly accel: Vect;
+
+    readonly magazine: number; /** Magazine of the weapon. */
+    readonly interval: number; /** Fire interval within a magazine. */
+    readonly reload: number; /** Magazine reload time. */
+
+    /**
+     * true: holding the key keeps firing, once per `interval`.
+     * false: only the press edge fires; holding does nothing.
+     */
+    readonly auto: boolean;
+    
     readonly recoil: Vect; /** Additional recoil velocity, u/s. */
-    readonly knockback: Vect; /** Knockback velocity, u/s. */
+
+    /**
+     * Damage this weapon deals to its OWN owner. 0 means the owner is never a
+     * valid target, which is the case for every gun; a positive value lets the
+     * weapon hurt whoever fired it for that much instead of `damage`.
+     */
+    readonly selfDamage: number;
+
+    /**
+     * Impulse given to whoever is hit, u/s. Its x is described for the
+     * right-facing case and is applied along the proj's CURRENT `vel.x`
+     * direction, so a proj that turns around shoves later victims the other
+     * way.
+     */
+    readonly knockback: Vect;
 
     readonly damage: number; /** Damage dealt to the player. */
+
+    /**
+     * Smoke the proj leaves behind while flying, or null for none.
+     * Only projs whose art has an `exhaust` block ever draw it.
+     */
+    readonly puff: PuffConfig | null;
+}
+
+/** The box a proj must stay inside. Leaving it kills the proj. */
+export interface Bounds {
+    readonly minX: number;
+    readonly maxX: number;
+    readonly minY: number;
+    readonly maxY: number;
+}
+
+/**
+ * State of one proj in flight. This is not the weapon's state: a weapon also
+ * tracks magazine count and reload timers, which a flying proj has no use for.
+ */
+export interface ProjState {
+    pos: Vect; /** Position of the projectile, (u, u). */
+    vel: Vect; /** Velocity of the projectile, (u/s, u/s). */
 }
 
 

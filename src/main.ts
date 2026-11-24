@@ -1,142 +1,203 @@
 /**
- * Program entry.
+ * Program entry: load the data, wire the three layers, run the fixed-step loop.
  *
- * This file only wires things together:
- *   - find the canvas and the art
- *   - build the core game from inline config
- *   - build the input layer
- *   - run the fixed-step loop, then draw
+ * Everything about WHAT the game contains lives in `data/`. What is left here
+ * is the seam between the data, the browser and the core: which class builds
+ * which weapon kind, how art becomes sprites, and the frame loop.
  */
 
 import { Game } from './core/game';
-import type { 
-    GameConfig, 
-    KeyBinding, 
-    PlayerConfig, 
-    PlatformConfig 
+import { Bullet } from './core/projs/bullet';
+import { Shuriken } from './core/projs/shuriken';
+import { DumbRocket } from './core/projs/dumb';
+import { HomingRocket } from './core/projs/homing';
+import { TntBomb } from './core/projs/bomb';
+import type { ProjEffect, ProjRenderItem } from './core/proj';
+import type { Puff } from './core/puffs';
+import type {
+    PlayerConfig,
+    PlayerState,
+    ProjSpawner,
+    Vect,
+    WeaponSpec,
 } from './core/types';
+import { ART, PLAYERS, WEAPONS, WORLD } from './data';
+import type {
+    ExhaustData,
+    ProjArtData,
+    StudentArtData,
+    WeaponData,
+} from './data';
 import { Keyboard } from './input/keyboard';
 import { Screen } from './render/canvas';
 import { Camera } from './render/camera';
 import { Sprite, loadImage } from './render/sprite';
 
-/** One unit is one body height: 251.056 sprite pixels at 96 dpi. */
-const PX_PER_UNIT = 251.056;
+
+
+// ======================================================================
+// PRESENTATION | things that belong to the screen, not to the simulation
+// ======================================================================
+
+/** Sprite pixels per game unit, as the art defines it. */
+const PX_PER_UNIT = ART.pxPerUnit;
+
+const MAP_W = WORLD.game.mapSize.x;
+const MAP_H = WORLD.game.mapSize.y;
+
+/** How long a player stays washed out after taking damage, seconds. */
+const FLASH_TIME = 0.18;
+
+/** Peak brightness the hit flash adds, 0..1. Higher = closer to white. */
+const FLASH_STRENGTH = 0.45;
+
+/** Platform lines are drawn this thick, in units, so they scale with the view. */
+const PLATFORM_THICK = 0.05;
 
 /**
- * The map is 32 x 18 units. The canvas is 1280 x 720 pixels, which is the same
- * 16:9 shape, so one unit is exactly 40 pixels on screen.
+ * Blast look: how many rings, how thick each one is (units), and how far apart
+ * they start (fraction of the blast time). Staggering is what turns one dull
+ * growing circle into a series of shockwaves.
  */
-const MAP_W = 16;
-const MAP_H = 9;
+const BLAST_RINGS = 3;
+const BLAST_WIDTH = 0.11;
+const BLAST_STAGGER = 0.2;
 
-/** Screen pixels per unit: canvas width divided by map width. */
-const LAMBDA = 1280 / MAP_W;
 
-/**
- * Body size shared by every student: 168.176 x 251.056 px, i.e. 1 u tall.
- * The box is centred half a body above the anchor.
- */
-const BODY_W = 168.176 / PX_PER_UNIT;
-const BODY_H = 1;
 
-const GAME: GameConfig = {
-    gravity: 20,
-    dt: 1 / 60,
-    mapSize: { x: MAP_W, y: MAP_H },
-};
+// ======================================================================
+// DATA -> RUNTIME | the only place that knows which class is which weapon
+// ======================================================================
 
-/** Falling below this height costs a life. Well under the ground line. */
-const DEATH_Y = -0.5;
+/** Which proj class implements each weapon `kind`. */
+function spawnerFor(weapon: WeaponData): ProjSpawner {
+    switch (weapon.kind) {
+        case 'bullet':
+            return Bullet.spawn(weapon.config);
+        case 'shuriken':
+            return Shuriken.spawn(weapon.config);
+        case 'dumb-rocket':
+            return DumbRocket.spawn(weapon.config);
+        case 'homing-rocket':
+            return HomingRocket.spawn(weapon.config, weapon.tuning);
+        case 'bomb':
+            return TntBomb.spawn(weapon.config, weapon.tuning);
+    }
 
-const PLATFORMS: PlatformConfig[] = [
-    { yTop: 0, xL: 0, xR: MAP_W, friction: 12 },
-    { yTop: 1 * MAP_H / 6, xL: MAP_W * 0.1, xR: MAP_W * 0.4, friction: 12 },
-    { yTop: 1 * MAP_H / 6, xL: MAP_W * 0.6, xR: MAP_W * 0.9, friction: 12 },
-    { yTop: 2 * MAP_H / 6, xL: MAP_W * 0.2, xR: MAP_W * 0.8, friction: 12 },
-    { yTop: 3 * MAP_H / 6, xL: MAP_W * 0.1, xR: MAP_W * 0.4, friction: 12 },
-    { yTop: 3 * MAP_H / 6, xL: MAP_W * 0.6, xR: MAP_W * 0.9, friction: 12 },
-    { yTop: 4 * MAP_H / 6, xL: MAP_W * 0.2, xR: MAP_W * 0.8, friction: 12 },
-];
-
-const KEYS_1: KeyBinding = {
-    up: 'KeyW',
-    down: 'KeyS',
-    left: 'KeyA',
-    right: 'KeyD',
-    primary: 'KeyT',
-    secondary: 'KeyY',
-};
-
-const KEYS_2: KeyBinding = {
-    up: 'ArrowUp',
-    down: 'ArrowDown',
-    left: 'ArrowLeft',
-    right: 'ArrowRight',
-    primary: 'Numpad1',
-    secondary: 'Numpad2',
-};
-
-const KEYS_3: KeyBinding = {
-    up: 'KeyI',
-    down: 'KeyK',
-    left: 'KeyJ',
-    right: 'KeyL',
-    primary: 'KeyN',
-    secondary: 'KeyM',
+    throw new Error(`unhandled weapon kind: ${JSON.stringify(weapon)}`);
 }
 
-const PHY: PlayerConfig = {
-    box: { offset: { x: 0, y: BODY_H / 2 }, half: { x: BODY_W / 2, y: BODY_H / 2 } },
-    spawn: { x: MAP_W * 0.5, y: MAP_H },
-    hpMax: 100,
-    lifeMax: 3,
+/** Turn a weapon id from the data into an attack slot, or null when empty. */
+function slotOf(id: string | null): WeaponSpec | null {
+    if (id === null) return null;
 
-    moveVel: 5,
-    moveAcl: 60,
+    const weapon = WEAPONS[id];
+    if (weapon === undefined) throw new Error(`unknown weapon id: "${id}"`);
 
-    jumpVel: 9,
-    jumpCnt: 2,
-    jumpRed: 0.8,
-    fallVel: 20,
+    return { config: weapon.config, spawn: spawnerFor(weapon) };
+}
 
-    key: KEYS_1,
-};
+/** Build the player configs from the data, resolving their weapon slots. */
+function buildPlayers(): readonly PlayerConfig[] {
+    return PLAYERS.map((p) => ({
+        ...p.config,
+        key: p.key,
+        primary: slotOf(p.primary),
+        secondary: slotOf(p.secondary),
+    }));
+}
 
-const CHM: PlayerConfig = {
-    ...PHY,
-    spawn: { x: MAP_W * 0.35, y: MAP_H },
-    key: KEYS_2,
-};
 
-const CS: PlayerConfig = {
-    ...PHY,
-    spawn: { x: MAP_W * 0.65, y: MAP_H },
-    key: KEYS_3,
+
+// ======================================================================
+// ART -> SPRITES
+// ======================================================================
+
+/** One student's art per facing, each with its own measured anchor. */
+type StudentSprites = Record<'left' | 'right', Sprite>;
+
+/** One proj's art: the drawings plus how they are aimed. */
+interface ProjArt {
+    readonly sprite: Record<'left' | 'right', Sprite>;
+    readonly mode: 'flip' | 'rotate';
+    readonly baseAngle: number;
+    /** Trail left behind the proj, or null for none. */
+    readonly exhaust: ExhaustData | null;
 }
 
 /**
- * Art paths and anchors. Anchors are in sprite pixels, origin at the art's
- * top-left corner, y down. Anchors mark each drawing's lowest point.
+ * Where the anchor sits for one drawing.
+ *
+ * `entry.anchor` is either a rule (computed from the image's own size) or a
+ * hand-measured point, shared by both facings or given per facing. A measured
+ * point is what you want when the visual centre is not the middle of the
+ * bounding box - a crate pinned at its ring, say.
  */
-const ART: readonly { readonly dir: string; readonly abbr: string }[] = [
-    { dir: 'PHY', abbr: 'PHY' },
-    { dir: 'CHM', abbr: 'CHM' },
-    { dir: 'CS', abbr: 'CS' },
-];
+function anchorOf(
+    entry: ProjArtData,
+    img: HTMLImageElement,
+    face: 'left' | 'right',
+): Vect {
+    const anchor = entry.anchor;
 
-const ANCHORS: readonly Record<'left' | 'right', { x: number; y: number }>[] = [
-    { right: { x:  83.61, y: 317.68054 }, left: { x: 217.08, y: 321.46170 } },
-    { right: { x: 148.74, y: 309.29516 }, left: { x: 174.84, y: 307.27908 } },
-    { right: { x:  61.87, y: 299.42422 }, left: { x: 298.75, y: 293.12088 } },
-];
+    if (typeof anchor === 'string') {
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        if (anchor === 'centre') return { x: w / 2, y: h / 2 };
 
-/** Art size in sprite pixels, measured from each SVG's own width/height. */
-const SIZES: readonly Record<'left' | 'right', { x: number; y: number }>[] = [
-    { right: { x: 302.89838, y: 317.68054 }, left: { x: 306.04575, y: 321.46170 } },
-    { right: { x: 324.90876, y: 309.29516 }, left: { x: 324.90876, y: 307.27908 } },
-    { right: { x: 364.32489, y: 299.42422 }, left: { x: 364.32489, y: 293.12088 } }
-];
+        // 'tip': the edge that leads the flight.
+        return { x: face === 'right' ? w : 0, y: h / 2 };
+    }
+
+    return 'x' in anchor ? anchor : anchor[face];
+}
+
+async function loadStudent(entry: StudentArtData): Promise<StudentSprites> {
+    const base = `/assets/students/${entry.art}`;
+    const [left, right] = await Promise.all([
+        loadImage(`${base}.left.svg`),
+        loadImage(`${base}.right.svg`),
+    ]);
+
+    return {
+        left: new Sprite(left, entry.anchor.left),
+        right: new Sprite(right, entry.anchor.right),
+    };
+}
+
+async function loadProjArt(entry: ProjArtData): Promise<ProjArt> {
+    const [right, left] = await Promise.all([
+        loadImage(`/assets/students/${entry.art.right}.svg`),
+        loadImage(`/assets/students/${entry.art.left}.svg`),
+    ]);
+
+    return {
+        sprite: {
+            right: new Sprite(right, anchorOf(entry, right, 'right')),
+            left: new Sprite(left, anchorOf(entry, left, 'left')),
+        },
+        mode: entry.mode,
+        baseAngle: entry.baseAngle,
+        exhaust: entry.exhaust,
+    };
+}
+
+async function loadProjArts(): Promise<Map<string, ProjArt>> {
+    const entries = await Promise.all(
+        Object.entries(ART.projs).map(async ([kind, entry]) => {
+            const art = await loadProjArt(entry);
+            return [kind, art] as const;
+        }),
+    );
+
+    return new Map(entries);
+}
+
+
+
+// ======================================================================
+// CANVAS | keeping the backing store in step with the window
+// ======================================================================
 
 function getCanvasElement(): HTMLCanvasElement {
     const el = document.querySelector<HTMLCanvasElement>('#game');
@@ -144,44 +205,67 @@ function getCanvasElement(): HTMLCanvasElement {
     return el;
 }
 
-/** Load both facings of one student's art. */
-async function loadStudent(i: number): Promise<Record<'left' | 'right', Sprite>> {
-    const art = ART[i];
-    const anchors = ANCHORS[i];
-    const sizes = SIZES[i];
-    if (art === undefined || anchors === undefined || sizes === undefined) {
-        throw new Error(`missing art config for student ${i}`);
+/**
+ * Give the canvas a backing store that matches what its CSS box really covers.
+ *
+ * The CSS already keeps the element 16:9 and as large as the window allows;
+ * what it cannot know is how many DEVICE pixels that is. Sizing width/height
+ * here means the browser never upscales the bitmap, which is what made the
+ * picture look soft. Returns lambda: device pixels per game unit.
+ */
+function fitCanvas(canvas: HTMLCanvasElement): number {
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = Math.min(window.innerWidth, window.innerHeight * MAP_W / MAP_H);
+    const w = Math.max(1, Math.round(cssW * dpr));
+    const h = Math.max(1, Math.round(w * MAP_H / MAP_W));
+
+    if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
     }
 
-    const base = `/assets/students/${art.dir}/${art.abbr}`;
-    const [left, right] = await Promise.all([
-        loadImage(`${base}.left.svg`),
-        loadImage(`${base}.right.svg`),
-    ]);
-
-    return {
-        left: new Sprite(left, sizes.left, anchors),
-        right: new Sprite(right, sizes.right, anchors),
-    };
+    return w / MAP_W;
 }
+
+/** Resize the canvas to the window, then rebuild the unit-to-pixel mapping. */
+function makeCamera(screen: Screen): Camera {
+    const lambda = fitCanvas(screen.canvas);
+    return new Camera(lambda, screen.height, PX_PER_UNIT);
+}
+
+
+
+// ======================================================================
+// LOOP
+// ======================================================================
 
 async function main(): Promise<void> {
     const screen = new Screen(getCanvasElement());
-    const cam = new Camera(LAMBDA, screen.height, PX_PER_UNIT);
+    let cam = makeCamera(screen);
+
+    // Only the unit-to-pixel mapping changes on resize; game state is untouched.
+    window.addEventListener('resize', () => {
+        cam = makeCamera(screen);
+    });
 
     const game = new Game({
-        game: GAME,
-        platforms: PLATFORMS,
-        players: [PHY, CHM, CS],
-        deathY: DEATH_Y,
+        game: WORLD.game,
+        platforms: WORLD.platforms,
+        players: buildPlayers(),
+        deathY: WORLD.deathY,
     });
 
     const keyboards = game.players.map((p) => new Keyboard(p.config.key));
-    const sprites = await Promise.all(ART.map((_, i) => loadStudent(i)));
+    const sprites = await Promise.all(PLAYERS.map((p) => {
+        const entry = ART.students[p.art];
+        if (entry === undefined) throw new Error(`no student art for "${p.art}"`);
+        return loadStudent(entry);
+    }));
+    const projArts = await loadProjArts();
 
     let last = performance.now();
     let acc = 0;
-    const stepMs = GAME.dt * 1000;
+    const stepMs = WORLD.game.dt * 1000;
 
     function frame(now: number): void {
         acc += now - last;
@@ -193,37 +277,65 @@ async function main(): Promise<void> {
 
         let guard = 0;
         while (acc >= stepMs && guard < 5) {
-            game.step(inputs);
+            try {
+                game.step(inputs);
+            } catch (err) {
+                // A throw inside the loop kills rAF silently; surface it.
+                console.error('step threw:', err);
+                break;
+            }
             acc -= stepMs;
             guard += 1;
         }
         if (guard >= 5) acc = 0;
 
-        draw(screen, cam, game, sprites);
+        draw(screen, cam, game, sprites, projArts);
         requestAnimationFrame(frame);
     }
 
     requestAnimationFrame(frame);
 }
 
+
+
+// ======================================================================
+// DRAW
+// ======================================================================
+
 function draw(
     screen: Screen,
     cam: Camera,
     game: Game,
-    sprites: readonly Record<'left' | 'right', Sprite>[],
+    sprites: readonly StudentSprites[],
+    projArts: ReadonlyMap<string, ProjArt>,
 ): void {
     screen.clear('#fffdf3');
 
+    drawArena(screen, cam, game);
+    drawPlayers(screen, cam, game, sprites);
+    drawProjs(screen, cam, game, projArts);
+}
+
+/** Platforms: the static part of the world. */
+function drawArena(screen: Screen, cam: Camera, game: Game): void {
     for (const p of game.arena.platforms) {
         screen.fillRect(
             cam.toScreenX(p.xL),
             cam.toScreenY(p.yTop),
             cam.toScreenLen(p.xR - p.xL),
-            4,
-            '#585752',
+            cam.toScreenLen(PLATFORM_THICK),
+            '#666666',
         );
     }
+}
 
+/** Players: body, hit flash, then the HP bar above the head. */
+function drawPlayers(
+    screen: Screen,
+    cam: Camera,
+    game: Game,
+    sprites: readonly StudentSprites[],
+): void {
     for (let i = 0; i < game.players.length; i++) {
         const player = game.players[i];
         const art = sprites[i];
@@ -234,8 +346,181 @@ function draw(
         // No lives left: the player is out of the match, so draw nothing.
         if (st.life <= 0) continue;
 
-        art[st.face].draw(screen, cam, st.pos, st.face);
+        art[st.face].draw(screen, cam, st.pos);
+
+        // A fresh hit washes the body out for a moment, then fades.
+        if (st.hurtAge < FLASH_TIME) {
+            const strength = (1 - st.hurtAge / FLASH_TIME) * FLASH_STRENGTH;
+            art[st.face].drawFlash(screen, cam, st.pos, strength);
+        }
+
+        drawHpBar(screen, cam, st, player.config.hpMax);
     }
 }
 
-main();
+/**
+ * Projs: the renderer only ever sees snapshots, never live objects.
+ *
+ * A snapshot names its art by `kind`, reports an aim angle in world space, and
+ * may carry one extra effect (the blast ring).
+ */
+function drawProjs(
+    screen: Screen,
+    cam: Camera,
+    game: Game,
+    arts: ReadonlyMap<string, ProjArt>,
+): void {
+    for (const item of game.projs.map((p) => p.snapshot())) {
+        drawProj(screen, cam, item, arts);
+    }
+}
+
+/** One proj: its art first, then whatever effect goes with it. */
+function drawProj(
+    screen: Screen,
+    cam: Camera,
+    item: ProjRenderItem,
+    arts: ReadonlyMap<string, ProjArt>,
+): void {
+    const art = arts.get(item.kind);
+    if (art !== undefined) {
+        drawExhaust(screen, cam, item, art);
+
+        const sprite = art.sprite[item.face];
+        if (art.mode === 'flip') {
+            sprite.draw(screen, cam, item.pos);
+        } else {
+            sprite.drawRotated(screen, cam, item.pos, item.angle + art.baseAngle);
+        }
+    }
+
+    // The blast is drawn on top of whatever the proj itself looks like.
+    if (item.effect !== null) drawEffect(screen, cam, item.pos, item.effect);
+}
+
+/**
+ * Exhaust: the puffs this proj has already left behind.
+ *
+ * Each puff stays exactly where it was born and shrinks to nothing as it ages,
+ * so a turning rocket leaves a curve rather than a straight line behind it.
+ * The list comes from the core, which spawns one every fixed interval.
+ *
+ * Drawn before the art on purpose, so the body sits on top of its own smoke.
+ */
+function drawExhaust(
+    screen: Screen,
+    cam: Camera,
+    item: ProjRenderItem,
+    art: ProjArt,
+): void {
+    const exhaust = art.exhaust;
+    if (exhaust === null) return;
+
+    for (const puff of item.puffs) {
+        drawPuff(screen, cam, puff, exhaust);
+    }
+}
+
+/** One puff: grey rim around a pale disc, both shrinking as the puff ages. */
+function drawPuff(
+    screen: Screen,
+    cam: Camera,
+    puff: Puff,
+    exhaust: ExhaustData,
+): void {
+    // Born at full size, shrinking linearly to nothing over its life.
+    const size = 1 - puff.t;
+    const outer = cam.toScreenLen(exhaust.radius * size);
+    const width = cam.toScreenLen(exhaust.strokeWidth * size);
+    const x = cam.toScreenX(puff.pos.x);
+    const y = cam.toScreenY(puff.pos.y);
+
+    // The rim is drawn just inside `outer`, and the fill inside that, so the
+    // grey ring keeps its whole width instead of half of it being covered.
+    screen.strokeCircle(
+        x, y,
+        Math.max(0, outer - width / 2),
+        exhaust.stroke,
+        width,
+        0.95 * size,
+    );
+    screen.fillCircle(x, y, Math.max(0, outer - width), exhaust.fill, 0.9 * size);
+}
+
+/**
+ * A blast: a few concentric rings chasing each other outward.
+ *
+ * Each ring starts a little later than the one before and needs the rest of the
+ * blast to reach the full radius, so the eye sees successive shockwaves rather
+ * than one circle that merely grows.
+ */
+function drawEffect(
+    screen: Screen,
+    cam: Camera,
+    pos: Vect,
+    effect: ProjEffect,
+): void {
+    if (effect.kind !== 'blast') return;
+
+    const x = cam.toScreenX(pos.x);
+    const y = cam.toScreenY(pos.y);
+    const width = cam.toScreenLen(BLAST_WIDTH);
+
+    for (let i = 0; i < BLAST_RINGS; i++) {
+        const start = i * BLAST_STAGGER;
+        const life = (effect.t - start) / (1 - start);
+        if (life <= 0 || life >= 1) continue;
+
+        const alpha = (1 - life) * 0.9;
+        screen.strokeCircle(
+            x,
+            y,
+            cam.toScreenLen(effect.radius * life),
+            `rgba(240, 138, 62, ${alpha.toFixed(3)})`,
+            width,
+        );
+    }
+}
+
+/**
+ * Draw a HP bar above the player's head.
+ *
+ * This is "presentation only": it reads current HP against the max and turns
+ * the ratio into a bar width. Nothing about the game logic lives here.
+ */
+function drawHpBar(
+    screen: Screen,
+    cam: Camera,
+    st: PlayerState,
+    hpMax: number,
+): void {
+    const barW = 1;              // full bar width, in units
+    const barH = 0.16;             // bar thickness, in units
+    const above = 1.5;            // how far above the feet the bar sits
+
+    const ratio = st.hp / hpMax;
+    const left = cam.toScreenX(st.pos.x - barW / 2);
+    const y = cam.toScreenY(st.pos.y + above);
+
+    // Backing (the full bar).
+    screen.fillRect(
+        left, 
+        y, 
+        cam.toScreenLen(barW), 
+        cam.toScreenLen(barH), 
+        '#8093b3'
+    );
+
+    // Filled portion, proportional to remaining HP.
+    screen.fillRect(
+        left, 
+        y, 
+        cam.toScreenLen(barW * ratio), 
+        cam.toScreenLen(barH), 
+        '#e05252'
+    );
+}
+
+main().catch((err) => {
+    console.error('Game failed to start:', err);
+});

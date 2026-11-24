@@ -1,24 +1,89 @@
 {
-  "$schema": "./students.schema.json",
   "_comment": {
-    "用途": "学科（Major）的全部数据：游戏规则 + 美术映射。core 与 render 各取所需。",
-    "单位": {
-      "pxPerUnit": "1 u 对应的素材像素数。仅对 public/assets/students/ 下的素材成立。",
-      "u": "游戏世界单位。约定 1 u = 所有学科的 body 高度。",
-      "px": "SVG 素材自身的像素坐标（width/height 与 viewBox 一致）"
-    },
-    "字段归属": {
-      "config": "→ core 使用（游戏规则，单位 u / u·s^-1 / 秒）",
-      "sprite": "→ render 使用（美术映射，单位 px）"
-    },
-    "锚点约定": {
-      "anchor": "[x, y] 以素材左上角为原点、y 向下的像素坐标",
-      "含义": "该点对应角色的『脚底中点』，即 Player.pos",
-      "左右朝向": "各自独立标注，可不同"
-    }
+    "purpose": "每个学科（人物）的全部数据：物理参数、键位、挂哪把武器、用哪套美术。",
+    "order": "数组顺序就是 Join 后的玩家顺序，不能靠对象键顺序。",
+    "art": "指向 data/art.json 里的 students 键。",
+    "weapons": "指向 data/weapons.json 里的键；null = 该槽位还没定武器。",
+    "units": "长度 u、速度 u/s、加速度 u/s^2、时间 s。二维向量写成 [x, y]。"
   },
 
-  "pxPerUnit": 251.056,
+  "players": [
+    {
+      "id": "PHY",
+      "art": "PHY",
+      "key": {
+        "up": "KeyW",
+        "down": "KeyS",
+        "left": "KeyA",
+        "right": "KeyD",
+        "primary": "KeyT",
+        "secondary": "KeyY"
+      },
+      "weapons": { "primary": "vecblt", "secondary": null },
+      "config": {
+        "box": { "offset": [0, 0.5], "half": [0.3349372, 0.5] },
+        "spawn": [8, 9],
+        "hpMax": 100,
+        "lifeMax": 3,
+        "moveVel": 5,
+        "moveAcl": 60,
+        "jumpVel": 9,
+        "jumpCnt": 2,
+        "jumpRed": 0.8,
+        "fallVel": 20
+      }
+    },
 
-  "students": {}
+    {
+      "id": "CHM",
+      "art": "CHM",
+      "key": {
+        "up": "KeyI",
+        "down": "KeyK",
+        "left": "KeyJ",
+        "right": "KeyL",
+        "primary": "KeyO",
+        "secondary": "KeyP"
+      },
+      "weapons": { "primary": "benzene", "secondary": "tnt" },
+      "config": {
+        "box": { "offset": [0, 0.5], "half": [0.3349372, 0.5] },
+        "spawn": [5.6, 9],
+        "hpMax": 100,
+        "lifeMax": 3,
+        "moveVel": 5,
+        "moveAcl": 60,
+        "jumpVel": 9,
+        "jumpCnt": 2,
+        "jumpRed": 0.8,
+        "fallVel": 20
+      }
+    },
+
+    {
+      "id": "CS",
+      "art": "CS",
+      "key": {
+        "up": "ArrowUp",
+        "down": "ArrowDown",
+        "left": "ArrowLeft",
+        "right": "ArrowRight",
+        "primary": "KeyN",
+        "secondary": "KeyM"
+      },
+      "weapons": { "primary": "dumb", "secondary": "homer" },
+      "config": {
+        "box": { "offset": [0, 0.5], "half": [0.3349372, 0.5] },
+        "spawn": [10.4, 9],
+        "hpMax": 100,
+        "lifeMax": 3,
+        "moveVel": 5,
+        "moveAcl": 60,
+        "jumpVel": 9,
+        "jumpCnt": 2,
+        "jumpRed": 0.8,
+        "fallVel": 20
+      }
+    }
+  ]
 }

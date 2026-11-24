@@ -1,0 +1,23 @@
+{
+  "_comment": {
+    "purpose": "物理常量与地图。所有距离单位是 u（1 u = 角色身高 = 251.056 素材像素）。",
+    "tickRate": "每秒固定步数。core 用 dt = 1/tickRate，与帧率无关。",
+    "vector": "二维向量一律写成 [x, y]。",
+    "platforms": "单向板：只有顶线，没有厚度，从上方落下才算站上去。"
+  },
+
+  "tickRate": 60,
+  "gravity": 20,
+  "mapSize": [16, 9],
+  "deathY": -0.5,
+
+  "platforms": [
+    { "yTop": 0,   "xL": 0,   "xR": 16,   "friction": 12 },
+    { "yTop": 1.5, "xL": 1.6, "xR": 6.4,  "friction": 12 },
+    { "yTop": 1.5, "xL": 9.6, "xR": 14.4, "friction": 12 },
+    { "yTop": 3,   "xL": 3.2, "xR": 12.8, "friction": 12 },
+    { "yTop": 4.5, "xL": 1.6, "xR": 6.4,  "friction": 12 },
+    { "yTop": 4.5, "xL": 9.6, "xR": 14.4, "friction": 12 },
+    { "yTop": 6,   "xL": 3.2, "xR": 12.8, "friction": 12 }
+  ]
+}
