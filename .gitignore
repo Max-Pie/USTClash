@@ -24,3 +24,15 @@ __pycache__/
 
 # Inkscape 自动备份（sketches.kra~ 这种）
 *.kra~
+
+# LaTeX 中间文件（保留 report/main.pdf）
+*.aux
+*.xdv
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+report/page-*.png
+
+# 浏览器验证产物（截图等，不随代码走）
+.chatecnu-work/
+report/main.out

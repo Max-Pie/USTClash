@@ -1,0 +1,174 @@
+\documentclass[UTF8,a4paper,10pt]{ctexart}
+
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{nosep,leftmargin=1.4em}
+\titlespacing*{\section}{0pt}{0.6em}{0.3em}
+\titleformat{\section}{\large\bfseries\color{black!85}}{\thesection}{0.5em}{}
+\pagestyle{plain}
+
+\newcommand{\ph}[1]{\textcolor{red}{【#1】}}
+
+\title{\vspace{-2.2em}\textbf{USTClash：Battle of GPA}\\[0.15em]
+\large 一个可无头运行的浏览器格斗游戏，以及会自己调参的机器人}
+\author{程序设计进阶班 · 大作业结项报告}
+\date{2026 年 12 月}
+
+\begin{document}
+\maketitle
+\vspace{-2.5em}
+
+\section{作品简介}
+
+三名学生用各自学科的武器在十六乘以九的教学楼里对打：物理是高斯步枪与刺刀，
+化学是回旋苯环与抛物炸药，计算机是火箭弹与追踪弹。每人 20 条命，掉出地图或被
+打到血量归零就少一条命，最后站着的学科胜出。
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.86\linewidth]{figs/game.png}
+\caption{对战实况：三人分处不同楼层，火箭弹与尾烟可见，血条上方为剩余命数。}
+\end{figure}
+
+\section{五个亮点}
+
+\paragraph{一、把所有数值搬出代码。}
+武器的手感不是写在函数里，而是写在 \texttt{data/weapons.json}：
+初速、加速度、重力、弹匣、换弹、击退、自伤、命中盒、尾烟、机器人建议射程，
+每一项都可由人直接改；启动时由 \texttt{src/data/} 逐字段校验并给出精确路径报错。
+\textbf{改数值不需要重新理解代码，也不需要重编译类型}——这是后面所有自动化调参的前提。
+
+\begin{table}[h]
+\centering\small
+\caption{六个学科武器：同一套物理，六种完全不同的用法}
+\begin{tabular}{llll}
+\toprule
+学科 & 主武器 & 副武器 & 机制关键词 \\
+\midrule
+物理 PHY & 高斯步枪 & 刺刀 & 连发 / 前摇-判定-收招 \\
+化学 CHM & 回旋苯环 & 抛物炸药 & 去程与回程各一击 / 弹跳+引信 \\
+计算机 CS & 火箭弹 & 追踪弹 & 三连扇形 / 引导转向 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{二、逻辑与画面彻底分层，因此能"无头"跑。}
+\texttt{src/core/} 是纯逻辑（物理、碰撞、状态机），不 import 任何浏览器 API；
+\texttt{src/render/} 只读状态画图。结果是同一份对局逻辑可以在 Node 环境里
+以固定步长（1/60 s）跑成千上万局，而完全不需要窗口——这正是
+\texttt{bench.html} 批量对局与后续训练的基础。
+
+\paragraph{三、机器人有四层"脑子"，而不是一串 if。}
+\textbf{感知}：每次读取都能拿到场上每颗弹丸的位置与速度；
+\textbf{威胁评估}：解"这颗弹丸何时走到我这一列、那时离我胸口多高"的最近接近点，
+只在真会命中时才跳，并按弹道方向侧移；
+\textbf{弹道预演}：开火前用真实物理在脑中跑一遍这一发（含抛物线的弹跳与引信），
+算不出落点就不浪费子弹；
+\textbf{策略}：站位、撤退、补刀由数据推导，另有"简单难度"给演示用
+（每 8 帧才反应一次、45\% 概率犹豫、瞄准误差加倍）。
+
+\paragraph{四、平衡是搜出来的，不是拍脑袋定的。}
+bench 为每一组对局跑 30 局并输出\textbf{效率表}：每把武器的发数、命中率、
+每局伤害、以及"摔死"这类非战斗死亡。它能直接回答一个关键问题——
+\textbf{该调机器人还是该调武器}：命中率远低于几何上限是机器人无能，
+效率已接近上限还输才是武器强弱。随后用\textbf{坐标下降}同时调整 10 个武器旋钮，
+每轮对每个旋钮试 $\pm30\%$ 并保留让三组对局最接近 50/50 的解，步长逐轮减半。
+
+\begin{table}[h]
+\centering\small
+\caption{最近一轮平衡（30 局/组，无平局）}
+\begin{tabular}{lccc}
+\toprule
+对局 & 胜率 & 每局输出 & 每局摔死 \\
+\midrule
+PHY vs CHM & 57 : 43 & 2012 : 1712 & 0.0 \\
+CHM vs CS  & 50 : 50 & 1801 : 1560 & 0.0 \\
+PHY vs CS  & 3 : 97  & 1879 : 1872 & 0.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{五、工程细节也当作设计的一部分。}
+固定步长主循环（渲染与模拟解耦）、开启 TypeScript 全部严格检查、
+可复现的随机种子（同一 seed 必然同一局）、以及一套"开局配置面板"——
+四个槽位可选学科、人选机器人或简单机器人、键位可点改并检测冲突。
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.78\linewidth]{figs/setup.png}
+\caption{开局配置面板：四槽位、学科、人类/机器人·简单、可改键位并检测冲突。}
+\end{figure}
+
+\section{遇到的问题与解决（摘要）}
+
+\begin{itemize}
+\item \textbf{回旋镖永远打不到第二段}：命中计数原先是"每颗弹丸一次"，而爆炸先炸到
+投掷者自己就把额度用光；改为\textbf{按受害者分别计数}，并规定"零伤害的触碰不算命中"。
+\item \textbf{机器人被击退推出地图后无限下落}：地图两侧没有墙，而平台查询只认
+脚下的板。现在两侧是硬墙，且\textbf{地面不算"可掉下的台阶"}（只有主动按↓才穿），
+机械性地消除了 30 局里 15$\sim$19 次的自杀式摔死。
+\item \textbf{一个武器一个武器地调是打地鼠}：改成同时优化全部武器后，
+三组对局从"全 0 或全 100"收敛到两组接近五五开。
+\end{itemize}
+
+\newpage
+
+\section{各成员分工与贡献}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{p{2.2cm}p{6.4cm}p{6.0cm}}
+\toprule
+成员 & 负责内容 & 主要贡献 \\
+\midrule
+\ph{姓名1} & \ph{职责} & \ph{贡献} \\
+\ph{姓名2} & \ph{职责} & \ph{贡献} \\
+\ph{姓名3} & \ph{职责} & \ph{贡献} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.5em}
+\noindent\textit{（若为单人完成，可直接写"独立完成全部设计、实现与测试"。）}
+
+\section{AI 辅助使用说明}
+
+本项目在设计、实现与调试中\textbf{使用了 AI 辅助}，模型为 \textbf{DeepSeek}
+（\texttt{deepseek-flash}，通过 DeepSeek Harness 编码代理调用）。使用范围与
+人机分工如下，完整的对话要点与提示词见随附的 \texttt{report/ai-assistance.md}。
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{p{3.4cm}p{5.6cm}p{5.6cm}}
+\toprule
+方面 & AI 做了什么 & 人做了什么 \\
+\midrule
+架构 & 提出 core/render/input/data 分层与纯逻辑约束 & 确定分层边界、否决把常量放 core \\
+武器与弹道 & 实现六种弹丸、命中规则、回旋与爆炸 & 定玩法、给素材、指出"不该追脚底" \\
+机器人 & 感知/威胁评估/弹道预演/策略/简单难度 & 提出需求、玩游戏反馈手感 \\
+调参与搜索 & 效率表、坐标下降搜索、数值落盘 & 决定"调 bot 还是调武器"的判据 \\
+调试 & 定位摔死、命中记账、僵持等缺陷 & 复现问题、判断修复是否合理 \\
+报告 & 本报告的 TeX 排版与数据整理 & 提供要求、审阅与定稿 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{原则。}AI 输出一律先解释再采纳；所有数值改动都经过 bench 复测，
+不以"看起来对"为准；最终设计取舍（学科设定、武器手感、平衡目标）由人决定。
+
+\section*{附：可复现入口}
+\begin{itemize}
+\item 运行：\texttt{npm install} 后 \texttt{npm run dev}，浏览器打开首页即为开局面板。
+\item 批量对局：\texttt{/bench.html}（30 局/组效率表）；\texttt{/bench.html?search=3}
+（坐标下降 3 轮）；\texttt{/bench.html?easy=1}（简单机器人的对局统计）。
+\item 类型检查：\texttt{npm run check}（TypeScript 全严格模式，零报错）。
+\end{itemize}
+
+\end{document}
