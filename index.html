@@ -34,6 +34,135 @@
         width: min(100vw, calc(100vh * 16 / 9));
         height: min(100vh, calc(100vw * 9 / 16));
       }
+
+      /* ---- pre-match setup screen ---------------------------------- */
+
+      #setup {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(16, 16, 20, 0.96);
+        color: #e8e8e8;
+        font: 14px/1.6 system-ui, "Segoe UI", sans-serif;
+      }
+
+      #setup.hidden {
+        display: none;
+      }
+
+      #setup .panel {
+        width: min(760px, 92vw);
+        max-height: 92vh;
+        overflow: auto;
+        padding: 28px 32px;
+        border: 1px solid #33333c;
+        border-radius: 12px;
+        background: #202027;
+      }
+
+      #setup h1 {
+        margin: 0 0 4px;
+        font-size: 24px;
+        letter-spacing: 2px;
+      }
+
+      #setup .hint {
+        margin: 0 0 20px;
+        color: #9a9aa6;
+        font-size: 13px;
+      }
+
+      #setup .slot {
+        display: grid;
+        grid-template-columns: 46px 130px 110px 1fr;
+        gap: 10px;
+        align-items: center;
+        padding: 10px 0;
+        border-top: 1px solid #2c2c34;
+      }
+
+      #setup .slot .tag {
+        color: #8d8d99;
+        font-weight: 600;
+      }
+
+      #setup select {
+        background: #2a2a33;
+        color: #e8e8e8;
+        border: 1px solid #3a3a45;
+        border-radius: 6px;
+        padding: 5px 6px;
+        font: inherit;
+      }
+
+      #setup .keys {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      #setup .keys.hidden {
+        display: none;
+      }
+
+      #setup .key {
+        min-width: 58px;
+        background: #2a2a33;
+        color: #d6d6e0;
+        border: 1px solid #3a3a45;
+        border-radius: 6px;
+        padding: 4px 8px;
+        font: 12px/1.4 ui-monospace, Consolas, monospace;
+        cursor: pointer;
+      }
+
+      #setup .key small {
+        display: block;
+        color: #7d7d89;
+        font-size: 10px;
+      }
+
+      #setup .key.waiting {
+        border-color: #e0843c;
+        color: #e0843c;
+      }
+
+      #setup .foot {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 22px;
+      }
+
+      #setup button {
+        font: inherit;
+        border-radius: 6px;
+        border: 1px solid #3a3a45;
+        background: #2a2a33;
+        color: #e8e8e8;
+        padding: 8px 18px;
+        cursor: pointer;
+      }
+
+      #setup button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      #setup #start {
+        background: #e0843c;
+        border-color: #e0843c;
+        color: #1a1a1f;
+        font-weight: 600;
+      }
+
+      #setup .conflict {
+        color: #e05252;
+        font-size: 12px;
+        min-height: 18px;
+      }
     </style>
   </head>
   <body>
@@ -47,6 +176,26 @@
       lives in the render layer only.
     -->
     <canvas id="game" width="1280" height="720"></canvas>
+
+    <!--
+      Pre-match setup. Filled in by src/ui/setup.ts, hidden as soon as the
+      match starts; the game never touches it again.
+    -->
+    <div id="setup">
+      <div class="panel">
+        <h1>USTClash</h1>
+        <p class="hint">
+          每个槽位选一个学科（空 = 不参战），选人类或机器人；人类可以点键位改名。
+          至少要有两个槽位参战。
+        </p>
+        <div id="slots"></div>
+        <p class="conflict" id="conflict"></p>
+        <div class="foot">
+          <button id="reset">恢复默认</button>
+          <button id="start">开始对战</button>
+        </div>
+      </div>
+    </div>
 
     <!--
       Vite entry point. The .ts file is compiled on the fly; type="module" is

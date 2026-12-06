@@ -35,6 +35,16 @@ export interface ProjRenderItem {
     /** Where the art's anchor belongs, in units. */
     readonly pos: Vect;
 
+    /**
+     * How fast the projectile is moving, u/s.
+     *
+     * The renderer ignores it. It is here so that anything watching the field
+     * (a bot, a replay, later a training loop) can predict where a projectile
+     * will be instead of only seeing where it is - a snapshot without velocity
+     * is a photograph of a bullet, not a bullet.
+     */
+    readonly vel: Vect;
+
     /** Which facing of the art applies; a single-image art uses either. */
     readonly face: 'left' | 'right';
 
@@ -90,6 +100,15 @@ export interface Proj {
 
     /** True when the thing must be removed from the field. */
     readonly dead: boolean;
+
+    /**
+     * How many separate hits this projectile may land.
+     *
+     * One for almost everything: a blast that catches three bodies is still
+     * one shot. A boomerang is the exception - it is meant to hit on the way
+     * out and again on the way back, so it declares two.
+     */
+    readonly maxHits: number;
 
     /**
      * Does this proj reach `victim` during the step that just ended?

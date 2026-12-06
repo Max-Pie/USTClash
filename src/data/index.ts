@@ -14,6 +14,8 @@ import worldJson from '../../data/world.json';
 
 import type { BombTuning } from '../core/projs/bomb';
 import type { HomingTuning } from '../core/projs/homing';
+import type { StabTuning } from '../core/projs/stab';
+import type { ShurikenTuning } from '../core/projs/shuriken';
 import type {
     GameConfig,
     Hitbox,
@@ -43,6 +45,16 @@ export interface WorldData {
 export interface StudentArtData {
     /** Path under public/assets/students/, without the .left/.right.svg. */
     readonly art: string;
+
+    /**
+     * The hand+weapon as its own layer, same base path rules, or null for a
+     * student whose art was never split.
+     *
+     * It MUST be exported on the same canvas as the body: then it shares the
+     * body's anchors, and drawing both at `pos` lines them up exactly.
+     */
+    readonly arm: string | null;
+
     readonly anchor: Record<'left' | 'right', Vect>;
 }
 
@@ -105,23 +117,45 @@ export type WeaponKind =
     | 'shuriken'
     | 'dumb-rocket'
     | 'homing-rocket'
-    | 'bomb';
+    | 'bomb'
+    | 'stab';
+
+/** Where a bot should press a weapon: the gap it is meant to be used at, u. */
+export interface AiRange {
+    readonly min: number;
+    readonly max: number;
+}
 
 /** One weapon: its numbers, plus the tuning only some kinds need. */
 export type WeaponData =
     | {
-        readonly kind: 'bullet' | 'shuriken' | 'dumb-rocket';
+        readonly kind: 'bullet' | 'dumb-rocket';
         readonly config: WeaponConfig;
+        readonly ai: AiRange;
+    }
+    | {
+        readonly kind: 'shuriken';
+        readonly config: WeaponConfig;
+        readonly ai: AiRange;
+        readonly tuning: ShurikenTuning;
     }
     | {
         readonly kind: 'homing-rocket';
         readonly config: WeaponConfig;
+        readonly ai: AiRange;
         readonly tuning: HomingTuning;
     }
     | {
         readonly kind: 'bomb';
         readonly config: WeaponConfig;
+        readonly ai: AiRange;
         readonly tuning: BombTuning;
+    }
+    | {
+        readonly kind: 'stab';
+        readonly config: WeaponConfig;
+        readonly ai: AiRange;
+        readonly tuning: StabTuning;
     };
 
 /** A player config without its weapon slots; those are filled in main.ts. */
@@ -183,6 +217,7 @@ function parseArt(): ArtData {
         const anchor = object(o['anchor'], `${at}.anchor`);
         students[id] = {
             art: str(o['art'], `${at}.art`),
+            arm: parseArm(o['arm'], `${at}.arm`),
             anchor: {
                 right: vect(anchor['right'], `${at}.anchor.right`),
                 left: vect(anchor['left'], `${at}.anchor.left`),
@@ -211,6 +246,12 @@ function parseArt(): ArtData {
     };
 }
 
+/** Base path of the hand layer, or null for a student that was never split. */
+function parseArm(v: unknown, path: string): string | null {
+    if (v === null || v === undefined) return null;
+    return str(v, path);
+}
+
 /** Either one file for both facings, or one file per facing. */
 function parseProjArtFiles(
     v: unknown,
@@ -227,7 +268,7 @@ function parseProjArtFiles(
 
 /** A rule name, one measured [x, y], or one measured [x, y] per facing. */
 function parseProjAnchor(v: unknown, path: string): ProjAnchor {
-    if (typeof v === 'string') return oneOf(v, ['centre', 'tip'], path);
+    if (typeof v === 'string') return oneOf<AnchorRule>(v, ['centre', 'tip'], path);
     if (Array.isArray(v)) return vect(v, path);
 
     const o = object(v, path);
@@ -291,6 +332,15 @@ function parseWeaponConfig(v: unknown, path: string): WeaponConfig {
     };
 }
 
+function parseShurikenTuning(v: unknown, path: string): ShurikenTuning {
+    const o = object(v, path);
+    return {
+        verticalAccel: num(o['verticalAccel'], `${path}.verticalAccel`),
+        verticalMax: num(o['verticalMax'], `${path}.verticalMax`),
+        maxAge: num(o['maxAge'], `${path}.maxAge`),
+    };
+}
+
 function parseHomingTuning(v: unknown, path: string): HomingTuning {
     const o = object(v, path);
     return {
@@ -314,6 +364,28 @@ function parseBombTuning(v: unknown, path: string): BombTuning {
     };
 }
 
+function parseStabTuning(v: unknown, path: string): StabTuning {
+    const o = object(v, path);
+    return {
+        windup: num(o['windup'], `${path}.windup`),
+        active: num(o['active'], `${path}.active`),
+        recovery: num(o['recovery'], `${path}.recovery`),
+        reach: num(o['reach'], `${path}.reach`),
+        pullback: num(o['pullback'], `${path}.pullback`),
+    };
+}
+
+/** Where a bot should press this weapon. Missing means "at any range". */
+function parseAi(v: unknown, path: string): AiRange {
+    if (v === null || v === undefined) return { min: 0, max: 99 };
+
+    const o = object(v, path);
+    return {
+        min: num(o['min'], `${path}.min`),
+        max: num(o['max'], `${path}.max`),
+    };
+}
+
 function parseWeapons(): Readonly<Record<string, WeaponData>> {
     const path = 'data/weapons.json';
     const root = object(weaponsJson, path);
@@ -325,17 +397,22 @@ function parseWeapons(): Readonly<Record<string, WeaponData>> {
         const o = object(raw, at);
         const kind = oneOf<WeaponKind>(
             o['kind'],
-            ['bullet', 'shuriken', 'dumb-rocket', 'homing-rocket', 'bomb'],
+            ['bullet', 'shuriken', 'dumb-rocket', 'homing-rocket', 'bomb', 'stab'],
             `${at}.kind`,
         );
         const config = parseWeaponConfig(o['config'], `${at}.config`);
+        const ai = parseAi(o['ai'], `${at}.ai`);
 
-        if (kind === 'homing-rocket') {
-            out[id] = { kind, config, tuning: parseHomingTuning(o['tuning'], `${at}.tuning`) };
+        if (kind === 'shuriken') {
+            out[id] = { kind, config, ai, tuning: parseShurikenTuning(o['tuning'], `${at}.tuning`) };
+        } else if (kind === 'homing-rocket') {
+            out[id] = { kind, config, ai, tuning: parseHomingTuning(o['tuning'], `${at}.tuning`) };
         } else if (kind === 'bomb') {
-            out[id] = { kind, config, tuning: parseBombTuning(o['tuning'], `${at}.tuning`) };
+            out[id] = { kind, config, ai, tuning: parseBombTuning(o['tuning'], `${at}.tuning`) };
+        } else if (kind === 'stab') {
+            out[id] = { kind, config, ai, tuning: parseStabTuning(o['tuning'], `${at}.tuning`) };
         } else {
-            out[id] = { kind, config };
+            out[id] = { kind, config, ai };
         }
     }
 

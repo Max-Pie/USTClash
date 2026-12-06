@@ -17,7 +17,47 @@ import { PuffEmitter } from '../puffs';
 import type { Proj, ProjRenderItem, ProjWorld } from '../proj';
 import type { ProjSpawner, ProjState, Vect, WeaponConfig } from '../types';
 
+/** Behaviour that belongs in data, not in code. */
+export interface ShurikenTuning {
+    /** How hard the height chase may accelerate, u/s^2. */
+    readonly verticalAccel: number;
+
+    /** Cap on the height-tracking speed, u/s. */
+    readonly verticalMax: number;
+
+    /** Hard lifetime, s: whatever happens, the blade does not live forever. */
+    readonly maxAge: number;
+}
+
+/** Player half height, u: a body spans from the anchor up to anchor + 1. */
+const BODY_HALF_Y = 0.5;
+
+/** Closest living player other than `owner`, measured from `from`. */
+function nearestOther(
+    players: readonly Player[],
+    owner: Player,
+    from: Vect,
+): Player | null {
+    let best: Player | null = null;
+    let bestDist = Infinity;
+
+    for (const p of players) {
+        if (p === owner || p.state.life <= 0) continue;
+
+        const d = Math.hypot(p.state.pos.x - from.x, p.state.pos.y - from.y);
+        if (d < bestDist) {
+            bestDist = d;
+            best = p;
+        }
+    }
+
+    return best;
+}
+
 export class Shuriken implements Proj {
+    /** Vertical tracking limits, u/s^2 and u/s. */
+    readonly tuning: ShurikenTuning;
+
     readonly owner: Player;
     readonly config: WeaponConfig;
     readonly state: ProjState;
@@ -47,20 +87,27 @@ export class Shuriken implements Proj {
      * The spawner stored in the player config. One call, one shuriken, in the
      * list a spawner returns.
      */
-    static spawn(config: WeaponConfig): ProjSpawner {
+    static spawn(config: WeaponConfig, tuning: ShurikenTuning): ProjSpawner {
         return (owner, dir) => {
             // Birth point is given for the right-facing case; mirror it for left.
             const pos: Vect = {
                 x: owner.state.pos.x + config.birth.x * dir,
                 y: owner.state.pos.y + config.birth.y,
             };
-            return [new Shuriken(owner, config, dir, pos)];
+            return [new Shuriken(owner, config, dir, pos, tuning)];
         };
     }
 
-    constructor(owner: Player, config: WeaponConfig, dir: 1 | -1, pos: Vect) {
+    constructor(
+        owner: Player,
+        config: WeaponConfig,
+        dir: 1 | -1,
+        pos: Vect,
+        tuning: ShurikenTuning,
+    ) {
         this.owner = owner;
         this.config = config;
+        this.tuning = tuning;
         this.dir = dir;
         this.alive = true;
         this.age = 0;
@@ -102,11 +149,30 @@ export class Shuriken implements Proj {
         this.state.vel.x += this.config.accel.x * this.dir * dt;
         this.state.vel.y += this.config.accel.y * dt;
 
+        // Height only: the horizontal half is the weapon's whole identity.
+        this.trackVertically(dt, world);
+
         this.state.pos.x += this.state.vel.x * dt;
         this.state.pos.y += this.state.vel.y * dt;
         this.puffs.update(dt, this.state.pos, this.state.vel);
 
         if (outOfField(this.state.pos, world.bounds)) this.alive = false;
+        if (this.age >= this.tuning.maxAge) this.alive = false;
+    }
+
+    /** Chase the nearest victim's height, within the speed and accel caps. */
+    private trackVertically(dt: number, world: ProjWorld): void {
+        const victim = nearestOther(world.players, this.owner, this.state.pos);
+        if (victim === null) return;
+
+        const dy = victim.state.pos.y + BODY_HALF_Y - this.state.pos.y;
+        const want = Math.max(
+            -this.tuning.verticalMax,
+            Math.min(this.tuning.verticalMax, dy * 3),
+        );
+
+        const step = this.tuning.verticalAccel * dt;
+        this.state.vel.y += Math.max(-step, Math.min(step, want - this.state.vel.y));
     }
 
     /**
@@ -149,10 +215,17 @@ export class Shuriken implements Proj {
         });
     }
 
+    /**
+     * Two hits: this one is a boomerang. It is meant to cut on the way out
+     * and again on the way back, which is the whole point of the weapon.
+     */
+    readonly maxHits = 2;
+
     snapshot(): ProjRenderItem {
         return {
             kind: 'shuriken',
             pos: this.state.pos,
+            vel: this.state.vel,
             face: 'right', /** One drawing, so the facing is irrelevant. */
             angle: this.config.spin * this.age,
             puffs: this.puffs.list,

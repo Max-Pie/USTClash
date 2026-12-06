@@ -128,6 +128,13 @@ export interface PlayerState {
 
     /** Platform the player stands on, or null in the air. */
     support: PlatformConfig | null;
+
+    /**
+     * How far the hand is pushed forward from its rest pose, u, along `face`.
+     * 0 is resting. A melee proj writes it while it lives; the renderer only
+     * reads it, and no rule ever depends on it.
+     */
+    armOffset: number;
 }
 
 
@@ -166,6 +173,9 @@ export type ProjSpawner = (owner: Player, dir: 1 | -1) => readonly Proj[];
  * while `spawn` is a function and never can.
  */
 export interface WeaponSpec {
+    /** The weapon's id in `data/weapons.json`, so bots can look up its hints. */
+    readonly id: string;
+
     readonly config: WeaponConfig;
     readonly spawn: ProjSpawner;
 }

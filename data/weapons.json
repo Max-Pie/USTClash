@@ -7,13 +7,15 @@
     "orient": "flip = 美术按朝向换图；rotate = 美术朝速度方向转。",
     "spin": "rad/s。恒定转速的武器（手里剑）直接用它；会衰减的（箱子）用它当起始值。",
     "selfDamage": "0 = 永不伤及投掷者；>0 = 允许自伤且用这个数值。",
-    "tuning": "只有特定 kind 才有的额外参数（制导 / 爆炸）",
-    "puff": "飞行时留下的烟：interval 每多少秒生一团、life 每团活多少秒（从生成开始缩小到消失）、tailOffset 在尾部多远处出生（u）。null = 不留烟。外观（半径、颜色）在 art.json 的 exhaust 里。"
+    "tuning": "只有特定 kind 才有的额外参数（制导 / 爆炸 / 刺击）。",
+    "puff": "飞行时留下的烟：interval 每多少秒生一团、life 每团活多少秒（从生成开始缩小到消失）、tailOffset 在尾部多远处出生（u）。null = 不留烟。外观在 art.json 的 exhaust 里。",
+    "ai": "机器人建议使用的距离区间（u）。bot 用它决定什么时候按这个武器。"
   },
 
   "weapons": {
     "vecblt": {
       "kind": "bullet",
+      "ai": { "min": 0, "max": 8 },
       "config": {
         "birth": [0.5549, 0.55],
         "box": { "offset": [0, 0], "half": [0.22, 0.035] },
@@ -23,39 +25,46 @@
         "projVel": 10,
         "accel": [0, 0],
         "magazine": 40,
-        "interval": 0.24,
+        "interval": 0.208,
         "reload": 1.2,
         "recoil": [0, 0],
         "selfDamage": 0,
         "knockback": [4, 1],
-        "damage": 10,
+        "damage": 21,
         "puff": null
       }
     },
 
     "benzene": {
       "kind": "shuriken",
+      "ai": { "min": 0, "max": 7 },
       "config": {
         "birth": [0.5349, 0.55],
-        "box": { "offset": [0, 0], "half": [0.1628, 0.1723] },
+        "box": { "offset": [0, 0], "half": [0.32, 0.32] },
         "orient": "flip",
         "spin": 12,
         "auto": false,
-        "projVel": 15,
-        "accel": [-15, 0],
+        "projVel": 14.3,
+        "accel": [-22, 0],
         "magazine": 1,
         "interval": 0,
-        "reload": 0.6,
+        "reload": 0.43,
         "recoil": [0, 0],
         "selfDamage": 0,
         "knockback": [1.5, 0],
-        "damage": 17,
+        "damage": 8.5,
         "puff": null
+      },
+      "tuning": {
+        "verticalAccel": 25,
+        "verticalMax": 6,
+        "maxAge": 3.5
       }
     },
 
     "dumb": {
       "kind": "dumb-rocket",
+      "ai": { "min": 0, "max": 8 },
       "config": {
         "birth": [0.5849, 0.55],
         "box": { "offset": [0, 0], "half": [0.1946, 0.1996] },
@@ -69,14 +78,15 @@
         "reload": 1,
         "recoil": [0, 0],
         "selfDamage": 0,
-        "knockback": [4, 1.5],
-        "damage": 9,
+        "knockback": [3, 1.125],
+        "damage": 9.9,
         "puff": { "interval": 0.1, "life": 0.8, "tailOffset": 0.2 }
       }
     },
 
     "homer": {
       "kind": "homing-rocket",
+      "ai": { "min": 0, "max": 8 },
       "config": {
         "birth": [0.5849, 0.55],
         "box": { "offset": [0, 0], "half": [0.1946, 0.1996] },
@@ -85,13 +95,13 @@
         "auto": false,
         "projVel": 5,
         "accel": [0, 0],
-        "magazine": 2,
+        "magazine": 1,
         "interval": 0.3,
         "reload": 4,
         "recoil": [0, 0],
         "selfDamage": 0,
-        "knockback": [6, 2],
-        "damage": 30,
+        "knockback": [4.5, 1.5],
+        "damage": 12.5,
         "puff": { "interval": 0.1, "life": 0.8, "tailOffset": 0.2 }
       },
       "tuning": {
@@ -103,6 +113,7 @@
 
     "tnt": {
       "kind": "bomb",
+      "ai": { "min": 2.5, "max": 5.5 },
       "config": {
         "birth": [0.6349, 0.7],
         "box": { "offset": [0, 0], "half": [0.1692, 0.1692] },
@@ -117,7 +128,7 @@
         "recoil": [0, 0],
         "selfDamage": 10,
         "knockback": [6, 3],
-        "damage": 60,
+        "damage": 43,
         "puff": null
       },
       "tuning": {
@@ -129,6 +140,35 @@
         "bounceDamp": 0.6,
         "spinSlowdown": 8,
         "bounceSpin": 0.7
+      }
+    },
+
+    "bayonet": {
+      "kind": "stab",
+      "ai": { "min": 0, "max": 1.6 },
+      "config": {
+        "birth": [0, 0],
+        "box": { "offset": [0.35, 0.05], "half": [0.25, 0.25] },
+        "orient": "flip",
+        "spin": 0,
+        "auto": false,
+        "projVel": 0,
+        "accel": [0, 0],
+        "magazine": 1,
+        "interval": 0.196,
+        "reload": 0,
+        "recoil": [0, 0],
+        "selfDamage": 0,
+        "knockback": [5.5, 1.2],
+        "damage": 34,
+        "puff": null
+      },
+      "tuning": {
+        "windup": 0.05,
+        "active": 0.08,
+        "recovery": 0.14,
+        "reach": 0.55,
+        "pullback": 0.12
       }
     }
   }

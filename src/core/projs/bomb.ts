@@ -287,6 +287,9 @@ export class TntBomb implements Proj {
         return dx * dx + dy * dy <= radius * radius;
     }
 
+    /** One hit per flight. */
+    readonly maxHits = 1;
+
     snapshot(): ProjRenderItem {
         const blast: ProjEffect | null = this.phase === 'blast'
             ? {
@@ -299,6 +302,7 @@ export class TntBomb implements Proj {
         return {
             kind: 'bomb',
             pos: this.state.pos,
+            vel: this.state.vel,
             face: 'right', /** One drawing, so the facing is irrelevant. */
             angle: this.angle,
             puffs: this.puffs.list,

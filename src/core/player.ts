@@ -49,7 +49,8 @@ export class Player {
             hp: config.hpMax,
             life: config.lifeMax,
             hurtAge: 1,
-            support: null
+            support: null,
+            armOffset: 0,
         };
         this.upHeld = false;
         this.downHeld = false;
@@ -60,16 +61,21 @@ export class Player {
         dt: number,
         input: PlayerInput, 
         gravity: number, 
-        query: PlatformQuery
+        query: PlatformQuery,
+        bounds: { readonly minX: number; readonly maxX: number },
     ): void {
         // Pure bookkeeping for the renderer: how long ago was the last hit.
         this.state.hurtAge = Math.min(1, this.state.hurtAge + dt);
 
-        this.stepHorizontal(dt, input);
+        this.stepHorizontal(dt, input, bounds);
         this.stepVertical(dt, input, gravity, query);
     }
 
-    private stepHorizontal(dt: number, input: PlayerInput): void {
+    private stepHorizontal(
+        dt: number,
+        input: PlayerInput,
+        bounds: { readonly minX: number; readonly maxX: number },
+    ): void {
         const cfg = this.config;
         const st = this.state;
 
@@ -87,6 +93,17 @@ export class Player {
         st.vel.x = 
             brake(st.vel.x, over ? next : clamp(next, -cfg.moveVel, cfg.moveVel));
         st.pos.x += st.vel.x * dt;
+
+        // The sides of the map are walls. Without them a single knockback at
+        // an edge pushed the body outside the arena, where nothing exists
+        // below, and it fell forever - including right after a respawn.
+        if (st.pos.x < bounds.minX) {
+            st.pos.x = bounds.minX;
+            st.vel.x = 0;
+        } else if (st.pos.x > bounds.maxX) {
+            st.pos.x = bounds.maxX;
+            st.vel.x = 0;
+        }
     }
 
     private stepVertical(
@@ -157,11 +174,16 @@ export class Player {
         else { this.downHeld = false; }
 
         if (!this.state.support) { return false; }
-        if (
-            !input.down && 
-            this.state.support.xL <= this.state.pos.x && 
-            this.state.support.xR >= this.state.pos.x
-        ) { return false; }
+
+        // Leaving a ledge drops you; the bottom platform is not a ledge, it is
+        // the floor of the map. Walking or being knocked to its x limits at
+        // ground level must not start a fall - otherwise a single knockback at
+        // the edge throws the body out of the world.
+        const inside =
+            this.state.support.xL <= this.state.pos.x &&
+            this.state.support.xR >= this.state.pos.x;
+
+        if (!input.down && (inside || this.state.support.yTop <= 0)) { return false; }
         
         this.state.vel.y = -gravity * dt;
         this.state.pos.y += this.state.vel.y * dt;
@@ -191,6 +213,7 @@ export class Player {
         st.jump = cfg.jumpCnt;
         st.support = null;
         st.hurtAge = 1; /** Fresh body, no flash left over. */
+        st.armOffset = 0; /** A stab in progress dies with the body. */
 
         this.upHeld = false;
         this.downHeld = false;

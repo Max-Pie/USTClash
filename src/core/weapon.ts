@@ -22,22 +22,35 @@ import type { WeaponSpec } from './types';
 export class Weapon {
     readonly spec: WeaponSpec;
 
-    ammo: number;
-    cooldown: number;
-    reloadLeft: number;
+    ammo = 0;
+    cooldown = 0;
+    reloadLeft = 0;
 
     /** Trigger state last step, so a non-auto weapon can tell an edge. */
-    private held: boolean;
+    private held = false;
 
     /** Set when the magazine ran dry; only a release clears it. */
-    private needsRelease: boolean;
+    private needsRelease = false;
 
     constructor(spec: WeaponSpec) {
         this.spec = spec;
-        this.ammo = spec.config.magazine;
+        this.reset();
+    }
+
+    /**
+     * Put the weapon back to its factory state.
+     *
+     * The game calls this when the owner respawns: a fresh body must not be
+     * held back by a reload or a cooldown that started before it died.
+     *
+     * `held` is deliberately NOT cleared. A key held through the respawn is
+     * still the same press, so it must not count as a fresh one on the frame
+     * the player comes back: the trigger has to be released and pressed again.
+     */
+    reset(): void {
+        this.ammo = this.spec.config.magazine;
         this.cooldown = 0;
         this.reloadLeft = 0;
-        this.held = false;
         this.needsRelease = false;
     }
 
@@ -68,6 +81,10 @@ export class Weapon {
                 this.reloadLeft = 0;
                 this.ammo = cfg.magazine;
             }
+        } else if (this.ammo <= 0) {
+            // A weapon with no reload time (a melee) is ready again at once;
+            // the press edge is still what keeps it from spamming.
+            this.ammo = cfg.magazine;
         } else if (!this.needsRelease && trigger && this.cooldown <= 0 && this.ammo > 0) {
             // One shot may be several projs (a volley), so take the whole list.
             shots.push(...this.spec.spawn(owner, dir));

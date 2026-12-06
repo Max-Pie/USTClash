@@ -4,6 +4,7 @@
     "units": "px @ 96dpi，原点在素材左上角，y 向下。",
     "sizes": "尺寸不在这里 —— 加载时直接读每个 SVG 的 naturalWidth / naturalHeight。",
     "students.art": "public/assets/students/ 下的相对路径（不含 .left/.right.svg）。",
+    "students.arm": "手+武器单独一层，路径规则同上；必须与身体图同画布导出（尺寸、坐标一致），这样才能直接复用身体锚点。null = 没有拆。",
     "projs.art": "同上；单张图直接写字符串，分朝向写成 { left, right }。",
     "projs.anchor": "centre = 素材中心；tip = 前进方向的尖端（右向图取右缘，左向图取左缘）。",
     "projs.mode": "flip = 按朝向换图、不旋转；rotate = 绕锚点旋转。",
@@ -16,14 +17,17 @@
   "students": {
     "PHY": {
       "art": "PHY/PHY",
+      "arm": "PHY/PHY-arm",
       "anchor": { "right": [83.61, 317.68054], "left": [217.08, 321.4617] }
     },
     "CHM": {
       "art": "CHM/CHM",
+      "arm": "CHM/CHM-arm",
       "anchor": { "right": [148.74, 309.29516], "left": [174.84, 307.27908] }
     },
     "CS": {
       "art": "CS/CS",
+      "arm": "CS/CS-arm",
       "anchor": { "right": [61.87, 299.42422], "left": [298.75, 293.12088] }
     }
   },

@@ -96,6 +96,24 @@ export class Screen {
     }
 
     /**
+     * Draw one line of text, in SCREEN pixels.
+     *
+     * `size` is the font height, (x, y) is the left-middle of the line. The
+     * family is fixed: a HUD has no business picking fonts, and a system sans
+     * keeps digits legible at any scale.
+     */
+    fillText(x: number, y: number, text: string, color: string, size: number): void {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.font = `bold ${size}px mono`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x, y);
+        ctx.restore();
+    }
+
+    /**
      * Stroke a circle outline, in SCREEN pixels.
      *
      * For effects that grow over time, like a blast ring. The caller converts

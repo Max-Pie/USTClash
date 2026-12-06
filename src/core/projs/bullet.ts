@@ -111,10 +111,14 @@ export class Bullet implements Proj {
     }
 
     /** A photograph of this bullet, for the renderer only. */
+    /** One hit per flight. */
+    readonly maxHits = 1;
+
     snapshot(): ProjRenderItem {
         return {
             kind: 'bullet',
             pos: this.state.pos,
+            vel: this.state.vel,
             face: this.dir === 1 ? 'right' : 'left',
             angle: 0, /** The art never turns; `face` picks the drawing. */
             puffs: this.puffs.list,

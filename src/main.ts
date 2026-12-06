@@ -2,33 +2,25 @@
  * Program entry: load the data, wire the three layers, run the fixed-step loop.
  *
  * Everything about WHAT the game contains lives in `data/`. What is left here
- * is the seam between the data, the browser and the core: which class builds
- * which weapon kind, how art becomes sprites, and the frame loop.
+ * is the seam between the data, the browser and the core: how art becomes
+ * sprites, and the frame loop. Turning data into players is `match.ts`, shared
+ * with the bench so both build a match the same way.
  */
 
 import { Game } from './core/game';
-import { Bullet } from './core/projs/bullet';
-import { Shuriken } from './core/projs/shuriken';
-import { DumbRocket } from './core/projs/dumb';
-import { HomingRocket } from './core/projs/homing';
-import { TntBomb } from './core/projs/bomb';
 import type { ProjEffect, ProjRenderItem } from './core/proj';
 import type { Puff } from './core/puffs';
-import type {
-    PlayerConfig,
-    PlayerState,
-    ProjSpawner,
-    Vect,
-    WeaponSpec,
-} from './core/types';
-import { ART, PLAYERS, WEAPONS, WORLD } from './data';
-import type {
-    ExhaustData,
-    ProjArtData,
-    StudentArtData,
-    WeaponData,
-} from './data';
+import type { PlayerState, Vect } from './core/types';
+import { ART, PLAYERS, WORLD } from './data';
+import type { ExhaustData, ProjArtData, StudentArtData } from './data';
+import { buildFromSlots } from './match';
+import { Bot, DEFAULT_STRATEGY, EASY_REACTION, EASY_STRATEGY, EASY_TUNING, STRATEGIES } from './bot/bot';
+import type { Strategy } from './bot/bot';
+import { Delayed } from './bot/delay';
+import { runSetup } from './ui/setup';
+import type { SlotChoice } from './ui/setup';
 import { Keyboard } from './input/keyboard';
+import type { Controller } from './input/controller';
 import { Screen } from './render/canvas';
 import { Camera } from './render/camera';
 import { Sprite, loadImage } from './render/sprite';
@@ -66,55 +58,20 @@ const BLAST_STAGGER = 0.2;
 
 
 // ======================================================================
-// DATA -> RUNTIME | the only place that knows which class is which weapon
-// ======================================================================
-
-/** Which proj class implements each weapon `kind`. */
-function spawnerFor(weapon: WeaponData): ProjSpawner {
-    switch (weapon.kind) {
-        case 'bullet':
-            return Bullet.spawn(weapon.config);
-        case 'shuriken':
-            return Shuriken.spawn(weapon.config);
-        case 'dumb-rocket':
-            return DumbRocket.spawn(weapon.config);
-        case 'homing-rocket':
-            return HomingRocket.spawn(weapon.config, weapon.tuning);
-        case 'bomb':
-            return TntBomb.spawn(weapon.config, weapon.tuning);
-    }
-
-    throw new Error(`unhandled weapon kind: ${JSON.stringify(weapon)}`);
-}
-
-/** Turn a weapon id from the data into an attack slot, or null when empty. */
-function slotOf(id: string | null): WeaponSpec | null {
-    if (id === null) return null;
-
-    const weapon = WEAPONS[id];
-    if (weapon === undefined) throw new Error(`unknown weapon id: "${id}"`);
-
-    return { config: weapon.config, spawn: spawnerFor(weapon) };
-}
-
-/** Build the player configs from the data, resolving their weapon slots. */
-function buildPlayers(): readonly PlayerConfig[] {
-    return PLAYERS.map((p) => ({
-        ...p.config,
-        key: p.key,
-        primary: slotOf(p.primary),
-        secondary: slotOf(p.secondary),
-    }));
-}
-
-
-
-// ======================================================================
 // ART -> SPRITES
 // ======================================================================
 
-/** One student's art per facing, each with its own measured anchor. */
-type StudentSprites = Record<'left' | 'right', Sprite>;
+/**
+ * One student's drawings per facing.
+ *
+ * The body and the hand are separate images exported on the SAME canvas, so
+ * they share the body's anchors: drawing both at the same `pos` puts the hand
+ * exactly where the artist drew it, before any action moves it.
+ */
+interface StudentArt {
+    readonly body: Record<'left' | 'right', Sprite>;
+    readonly arm: Record<'left' | 'right', Sprite> | null;
+}
 
 /** One proj's art: the drawings plus how they are aimed. */
 interface ProjArt {
@@ -152,7 +109,7 @@ function anchorOf(
     return 'x' in anchor ? anchor : anchor[face];
 }
 
-async function loadStudent(entry: StudentArtData): Promise<StudentSprites> {
+async function loadStudent(entry: StudentArtData): Promise<StudentArt> {
     const base = `/assets/students/${entry.art}`;
     const [left, right] = await Promise.all([
         loadImage(`${base}.left.svg`),
@@ -160,8 +117,29 @@ async function loadStudent(entry: StudentArtData): Promise<StudentSprites> {
     ]);
 
     return {
-        left: new Sprite(left, entry.anchor.left),
-        right: new Sprite(right, entry.anchor.right),
+        body: {
+            left: new Sprite(left, entry.anchor.left),
+            right: new Sprite(right, entry.anchor.right),
+        },
+        arm: entry.arm === null
+            ? null
+            : await loadArm(`/assets/students/${entry.arm}`, entry.anchor),
+    };
+}
+
+/** The hand layer. Same canvas as the body, so it reuses the body anchors. */
+async function loadArm(
+    base: string,
+    anchor: StudentArtData['anchor'],
+): Promise<Record<'left' | 'right', Sprite>> {
+    const [left, right] = await Promise.all([
+        loadImage(`${base}.left.svg`),
+        loadImage(`${base}.right.svg`),
+    ]);
+
+    return {
+        left: new Sprite(left, anchor.left),
+        right: new Sprite(right, anchor.right),
     };
 }
 
@@ -239,6 +217,33 @@ function makeCamera(screen: Screen): Camera {
 // LOOP
 // ======================================================================
 
+/**
+ * Evenly spaced start positions, one per slot, in the order the slots appear.
+ * The setup screen decides how many players there are, so this is computed at
+ * match start instead of being written into each student.
+ */
+function spawnPoints(count: number): Vect[] {
+    const map = WORLD.game.mapSize;
+    const points: Vect[] = [];
+
+    for (let i = 0; i < count; i++) {
+        points.push({ x: (map.x * (i + 0.5)) / count, y: map.y });
+    }
+
+    return points;
+}
+
+/**
+ * The bot's personality, chosen from the URL: `?strategy=cautious`, `balanced`
+ * (default) or `aggressive`. A taste knob, not a game rule, so it stays out of
+ * the data files and out of the setup screen for now.
+ */
+function strategyFromUrl(): Strategy {
+    const name = new URLSearchParams(location.search).get('strategy');
+    if (name === null) return DEFAULT_STRATEGY;
+    return STRATEGIES[name] ?? DEFAULT_STRATEGY;
+}
+
 async function main(): Promise<void> {
     const screen = new Screen(getCanvasElement());
     let cam = makeCamera(screen);
@@ -248,19 +253,50 @@ async function main(): Promise<void> {
         cam = makeCamera(screen);
     });
 
+    // Load every student's art up front: setup picks from these, a match only
+    // draws the ones actually chosen.
+    const artById = new Map<string, StudentArt>();
+    await Promise.all(PLAYERS.map(async (p) => {
+        const entry = ART.students[p.art];
+        if (entry === undefined) throw new Error(`no student art for "${p.art}"`);
+        artById.set(p.id, await loadStudent(entry));
+    }));
+
+    const setup = await runSetup(PLAYERS.map((p) => p.id));
+    const chosen = setup.slots.filter(
+        (slot): slot is SlotChoice & { student: string } => slot.student !== null,
+    );
+
+    const spawns = spawnPoints(chosen.length);
     const game = new Game({
         game: WORLD.game,
         platforms: WORLD.platforms,
-        players: buildPlayers(),
+        players: buildFromSlots(chosen.map((slot, i) => ({
+            student: slot.student,
+            key: slot.key,
+            spawn: spawns[i] as Vect,
+        }))),
         deathY: WORLD.deathY,
     });
 
-    const keyboards = game.players.map((p) => new Keyboard(p.config.key));
-    const sprites = await Promise.all(PLAYERS.map((p) => {
-        const entry = ART.students[p.art];
-        if (entry === undefined) throw new Error(`no student art for "${p.art}"`);
-        return loadStudent(entry);
-    }));
+    const strategy = strategyFromUrl();
+    const controllers: Controller[] = chosen.map((slot, i) => {
+        if (slot.mode === 'human') return new Keyboard(slot.key);
+        if (slot.mode === 'easy') {
+            return new Delayed(
+                new Bot(game, i, EASY_TUNING, undefined, EASY_STRATEGY),
+                EASY_REACTION,
+            );
+        }
+        return new Bot(game, i, undefined, undefined, strategy);
+    });
+
+    const sprites = chosen.map((slot) => {
+        const art = artById.get(slot.student);
+        if (art === undefined) throw new Error(`no art for "${slot.student}"`);
+        return art;
+    });
+
     const projArts = await loadProjArts();
 
     let last = performance.now();
@@ -271,9 +307,9 @@ async function main(): Promise<void> {
         acc += now - last;
         last = now;
 
-        // Read the keyboard once per animation frame, then feed the same
+        // Read every controller once per animation frame, then feed the same
         // snapshot to every fixed step this frame needs.
-        const inputs = keyboards.map((k) => k.read());
+        const inputs = controllers.map((c) => c.read());
 
         let guard = 0;
         while (acc >= stepMs && guard < 5) {
@@ -306,7 +342,7 @@ function draw(
     screen: Screen,
     cam: Camera,
     game: Game,
-    sprites: readonly StudentSprites[],
+    sprites: readonly StudentArt[],
     projArts: ReadonlyMap<string, ProjArt>,
 ): void {
     screen.clear('#fffdf3');
@@ -334,7 +370,7 @@ function drawPlayers(
     screen: Screen,
     cam: Camera,
     game: Game,
-    sprites: readonly StudentSprites[],
+    sprites: readonly StudentArt[],
 ): void {
     for (let i = 0; i < game.players.length; i++) {
         const player = game.players[i];
@@ -346,15 +382,27 @@ function drawPlayers(
         // No lives left: the player is out of the match, so draw nothing.
         if (st.life <= 0) continue;
 
-        art[st.face].draw(screen, cam, st.pos);
+        const body = art.body[st.face];
+        body.draw(screen, cam, st.pos);
 
-        // A fresh hit washes the body out for a moment, then fades.
+        // The hand is its own layer. At rest it sits exactly where the body
+        // art had it; a melee action pushes it along the facing direction, and
+        // the pose carries that offset, so the renderer just reads it.
+        const dirX = st.face === 'right' ? 1 : -1;
+        const hand: Vect = { x: st.pos.x + st.armOffset * dirX, y: st.pos.y };
+        if (art.arm !== null) art.arm[st.face].draw(screen, cam, hand);
+
+        // A fresh hit washes the whole figure out for a moment, then fades.
         if (st.hurtAge < FLASH_TIME) {
             const strength = (1 - st.hurtAge / FLASH_TIME) * FLASH_STRENGTH;
-            art[st.face].drawFlash(screen, cam, st.pos, strength);
+            body.drawFlash(screen, cam, st.pos, strength);
+            if (art.arm !== null) {
+                art.arm[st.face].drawFlash(screen, cam, hand, strength);
+            }
         }
 
         drawHpBar(screen, cam, st, player.config.hpMax);
+        drawLives(screen, cam, st);
     }
 }
 
@@ -518,6 +566,22 @@ function drawHpBar(
         cam.toScreenLen(barW * ratio), 
         cam.toScreenLen(barH), 
         '#e05252'
+    );
+}
+
+/**
+ * Remaining lives, as a small "x N" tag just right of the HP bar.
+ *
+ * Simple on purpose: with 20 lives a row of pips would be wider than the
+ * player, and a number stays readable at any window size.
+ */
+function drawLives(screen: Screen, cam: Camera, st: PlayerState): void {
+    screen.fillText(
+        cam.toScreenX(st.pos.x - 0.17),
+        cam.toScreenY(st.pos.y + 1.53),
+        `${st.life}`,
+        '#444444',
+        cam.toScreenLen(0.3),
     );
 }
 

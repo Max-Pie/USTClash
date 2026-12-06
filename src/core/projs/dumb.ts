@@ -117,10 +117,14 @@ export class DumbRocket implements Proj {
         this.alive = false;
     }
 
+    /** One hit per flight. */
+    readonly maxHits = 1;
+
     snapshot(): ProjRenderItem {
         return {
             kind: 'dumb-rocket',
             pos: this.state.pos,
+            vel: this.state.vel,
             face: 'right', /** One drawing; the rotation carries the heading. */
             angle: Math.atan2(this.state.vel.y, this.state.vel.x),
             puffs: this.puffs.list,
