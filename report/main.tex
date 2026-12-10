@@ -120,29 +120,36 @@ PHY vs CS  & 3 : 97  & 1879 : 1872 & 0.0 \\
 
 \newpage
 
-\section{各成员分工与贡献}
+\section{完成方式与分工}
 
-\begin{table}[h]
-\centering\small
-\begin{tabular}{p{2.2cm}p{6.4cm}p{6.0cm}}
-\toprule
-成员 & 负责内容 & 主要贡献 \\
-\midrule
-\ph{姓名1} & \ph{职责} & \ph{贡献} \\
-\ph{姓名2} & \ph{职责} & \ph{贡献} \\
-\ph{姓名3} & \ph{职责} & \ph{贡献} \\
-\bottomrule
-\end{tabular}
-\end{table}
+本项目由\textbf{本人独立完成}，没有组员，因此没有组内分工需要陈述。
+但需要如实说明的是：\textbf{代码实现与调试过程大量借助了 AI 辅助}（详见下一节），
+所以"谁做了什么"必须分清。
 
-\vspace{0.5em}
-\noindent\textit{（若为单人完成，可直接写"独立完成全部设计、实现与测试"。）}
+\noindent 本人独立承担的部分：
+
+\begin{itemize}
+\item \textbf{玩法与学科设定}：三名学生、各自武器、二十条命、楼层地图的规则。
+\item \textbf{美术}：全部角色、武器与地图素材（Inkscape 手绘 SVG），锚点实测。
+\item \textbf{架构边界}：确定 core 层的纯逻辑约束，并否决把可调常量写进 core。
+\item \textbf{机器人需求}：提出"要会算威胁、要会预判弹道、要有个能被打的简单难度"。
+\item \textbf{平衡判据}：定下"先看效率再决定调机器人还是调武器"的原则，
+并否决"给每个学科单独调机器人参数"的提议。
+\item \textbf{验收}：每一个数值改动都看 bench 复测结果，以数据而非观感决定是否保留。
+\end{itemize}
+
+\noindent 上述每一项都是 AI 无法替代的判断；而具体的代码撰写、缺陷定位与大量
+重复性重构，主要由 AI 完成。
 
 \section{AI 辅助使用说明}
 
-本项目在设计、实现与调试中\textbf{使用了 AI 辅助}，模型为 \textbf{DeepSeek}
-（\texttt{deepseek-flash}，通过 DeepSeek Harness 编码代理调用）。使用范围与
-人机分工如下，完整的对话要点与提示词见随附的 \texttt{report/ai-assistance.md}。
+本项目在设计、实现与调试中\textbf{大规模使用了 AI 辅助}，模型为 \textbf{DeepSeek}
+（\texttt{deepseek-flash}，通过 DeepSeek Harness 编码代理调用，具备读写文件、
+执行命令、运行开发服务器与浏览器验证的能力）。完整的对话要点与提示词节选见随附的
+\texttt{report/ai-assistance.md}。
+
+需要明确的是：\textbf{代码的多数行由 AI 写出}，本人的角色是定方向、做取舍、
+复现问题与验收结果。这一分工在下面的表里逐项列出。
 
 \begin{table}[h]
 \centering\small
