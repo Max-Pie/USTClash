@@ -109,8 +109,20 @@ function anchorOf(
     return 'x' in anchor ? anchor : anchor[face];
 }
 
+/**
+ * Where a file under `public/` is served from.
+ *
+ * Not `/assets/...`: the game is also published under a sub-path
+ * (`/USTClash/`), and a root-absolute URL would look for the art on the
+ * domain root and 404. `BASE_URL` is whatever `base` vite.config.ts set, and
+ * it always ends with a slash.
+ */
+function assetUrl(path: string): string {
+    return `${import.meta.env.BASE_URL}${path}`;
+}
+
 async function loadStudent(entry: StudentArtData): Promise<StudentArt> {
-    const base = `/assets/students/${entry.art}`;
+    const base = assetUrl(`assets/students/${entry.art}`);
     const [left, right] = await Promise.all([
         loadImage(`${base}.left.svg`),
         loadImage(`${base}.right.svg`),
@@ -123,7 +135,7 @@ async function loadStudent(entry: StudentArtData): Promise<StudentArt> {
         },
         arm: entry.arm === null
             ? null
-            : await loadArm(`/assets/students/${entry.arm}`, entry.anchor),
+            : await loadArm(assetUrl(`assets/students/${entry.arm}`), entry.anchor),
     };
 }
 
@@ -145,8 +157,8 @@ async function loadArm(
 
 async function loadProjArt(entry: ProjArtData): Promise<ProjArt> {
     const [right, left] = await Promise.all([
-        loadImage(`/assets/students/${entry.art.right}.svg`),
-        loadImage(`/assets/students/${entry.art.left}.svg`),
+        loadImage(`${assetUrl('assets/students/')}${entry.art.right}.svg`),
+        loadImage(`${assetUrl('assets/students/')}${entry.art.left}.svg`),
     ]);
 
     return {
