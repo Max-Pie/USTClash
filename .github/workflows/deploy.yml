@@ -36,7 +36,10 @@ jobs:
       # 内含 tsc --noEmit，类型不过就不发布
       - run: npm run build
 
+      # enablement: true —— 仓库还没开 Pages 时自动打开，省得手动去设置页点
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - uses: actions/upload-pages-artifact@v3
         with:
