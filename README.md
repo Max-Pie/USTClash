@@ -6,6 +6,8 @@
 
 纯浏览器运行，零后端；同一份对局逻辑也能在无窗口环境里批量跑，用来自动调平衡。
 
+**在线试玩：** <https://max-pie.github.io/USTClash/>
+
 ![对战实况](report/figs/game.png)
 
 ## 跑起来

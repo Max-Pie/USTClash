@@ -99,6 +99,7 @@ PHY vs CS  & 3 : 97  & 1879 : 1872 & 0.0 \\
 固定步长主循环（渲染与模拟解耦）、开启 TypeScript 全部严格检查、
 可复现的随机种子（同一 seed 必然同一局）、以及一套"开局配置面板"——
 四个槽位可选学科、人选机器人或简单机器人、键位可点改并检测冲突。
+构建产物是纯静态站点，已发布到 GitHub Pages：打开网址即可游玩，不需要服务器。
 
 \begin{figure}[h]
 \centering
@@ -162,6 +163,7 @@ PHY vs CS  & 3 : 97  & 1879 : 1872 & 0.0 \\
 机器人 & 感知/威胁评估/弹道预演/策略/简单难度 & 提出需求、玩游戏反馈手感 \\
 调参与搜索 & 效率表、坐标下降搜索、数值落盘 & 决定"调 bot 还是调武器"的判据 \\
 调试 & 定位摔死、命中记账、僵持等缺陷 & 复现问题、判断修复是否合理 \\
+发布 & Pages 工作流与资源路径适配（部署在子路径下） & 在 GitHub 上开启 Pages 并触发部署 \\
 报告 & 本报告的 TeX 排版与数据整理 & 提供要求、审阅与定稿 \\
 \bottomrule
 \end{tabular}
@@ -170,9 +172,11 @@ PHY vs CS  & 3 : 97  & 1879 : 1872 & 0.0 \\
 \paragraph{原则。}AI 输出一律先解释再采纳；所有数值改动都经过 bench 复测，
 不以"看起来对"为准；最终设计取舍（学科设定、武器手感、平衡目标）由人决定。
 
-\section*{附：可复现入口}
+\section*{附：在线入口与可复现步骤}
 \begin{itemize}
-\item 运行：\texttt{npm install} 后 \texttt{npm run dev}，浏览器打开首页即为开局面板。
+\item 在线游玩：\url{https://max-pie.github.io/USTClash/}
+\item 源码：\url{https://github.com/Max-Pie/USTClash}
+\item 本地运行：\texttt{npm install} 后 \texttt{npm run dev}，浏览器打开首页即为开局面板。
 \item 批量对局：\texttt{/bench.html}（30 局/组效率表）；\texttt{/bench.html?search=3}
 （坐标下降 3 轮）；\texttt{/bench.html?easy=1}（简单机器人的对局统计）。
 \item 类型检查：\texttt{npm run check}（TypeScript 全严格模式，零报错）。
