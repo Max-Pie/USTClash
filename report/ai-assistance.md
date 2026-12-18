@@ -24,6 +24,7 @@
 | 机器人 | 感知（弹丸位置+速度）、威胁评估（最近接近点）、弹道预演（含弹跳与引信）、策略层、简单难度 |
 | 调参与搜索 | 效率表（发数/命中/伤害/摔死）、坐标下降搜索、把最优解写回 JSON |
 | 调试 | 定位并修复：命中记账（爆炸先炸到投掷者）、回旋镖停转、机器人被击退出图摔死、僵持平局 |
+| 发布 | GitHub Pages 工作流（`.github/workflows/deploy.yml`）与子路径资源适配（`BASE_URL`） |
 | 报告 | 本报告的 LaTeX 排版、图表与数据整理 |
 
 ## 人否决 / 修正 AI 的地方（说明 AI 不是拍板者）
@@ -54,3 +55,4 @@
 - 类型检查：`npm run check`（TypeScript 全严格模式）在每次提交前通过
 - 无头对局：`bench.html`（30 局/组）、`bench.html?search=3`（坐标下降 3 轮）、`bench.html?easy=1`
 - 浏览器验证：AI 会在真实页面点击开局、截图确认画面在推进（并区分"游戏卡住"与"后台标签页 rAF 被节流"）
+- 在线发布：<https://max-pie.github.io/USTClash/>（GitHub Pages，push 到 `main` 自动构建发布）
